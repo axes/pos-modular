@@ -1,0 +1,98 @@
+# POS Modular — Prototipo visual navegable
+
+> **Prototipo académico — Sin operaciones reales.**
+> Evidencia de diseño para el Entregable II (PEP801, AIEP). No es un sistema POS funcional.
+
+**POS Modular** · *Ventas simples, gestión inteligente*
+
+Frontend de demostración de alta fidelidad: sin backend, sin base de datos, sin autenticación real,
+sin APIs externas y sin persistencia. Todos los datos son ficticios y viven en memoria del navegador.
+
+## Requisitos
+
+- Node.js 18 o superior (probado con Node 22) y npm.
+
+## Instalación y ejecución local
+
+```bash
+npm install
+npm run dev        # abre http://localhost:5173
+```
+
+Para generar y probar la versión compilada:
+
+```bash
+npm run build
+npm run preview    # http://localhost:4173
+```
+
+## Tecnologías
+
+React 19 · Vite · Tailwind CSS 4 · lucide-react (iconos) · fuente Inter (paquete local, sin CDN).
+
+## Pantallas
+
+| Pantalla | Descripción |
+|---|---|
+| Acceso simulado | Elegir Cajero, Administrador o Autoatención (sin autenticación). |
+| POS asistido | Catálogo (búsqueda, categorías, código de barras simulado) + panel de venta actual. |
+| Cobro simulado | Resumen, total, tarjeta/efectivo, aprobar o rechazar (simulado). |
+| Resultado | Operación ficticia; documento tributario y ERP marcados como "Integración futura". |
+| Tótem de autoatención | Bienvenida → categorías → productos → carrito → confirmación → pago simulado → resultado. |
+| Panel administrativo | KPI ficticios, tabla de operaciones e integraciones "No conectado / Futuro". |
+
+## Interacciones disponibles
+
+Navegar entre pantallas y cambiar entre POS asistido / Autoatención / Administración desde la barra superior;
+seleccionar categorías; buscar por nombre o SKU; "leer" un código de barras escribiendo un SKU
+(p. ej. `JM-5002`) y presionando Enter; agregar, aumentar, disminuir y eliminar productos; cancelar venta;
+abrir y cerrar modales; simular pago aprobado o rechazado; iniciar una nueva venta.
+Las ventas simuladas aprobadas se agregan a la tabla del panel administrativo mientras la pestaña siga abierta.
+
+## Capturas de evidencia
+
+La carpeta `evidencia/` contiene capturas de las 7 vistas requeridas. Para reproducirlas, abra estas URL
+(atajos solo de demostración que precargan un carro ficticio):
+
+| Vista | URL (con `npm run dev`) |
+|---|---|
+| 1. POS asistido | `/?view=cashier` |
+| 2. POS con productos en el carrito | `/?view=cashier-cart` |
+| 3. Cobro simulado | `/?view=cashier-payment` (rechazo: `cashier-rejected`) |
+| 4. Resultado de pago simulado | `/?view=cashier-result` |
+| 5. Bienvenida del tótem | `/?view=kiosk` |
+| 6. Catálogo de autoatención | `/?view=kiosk-catalog` (también `kiosk-cart`, `kiosk-confirm`, `kiosk-payment`, `kiosk-result`) |
+| 7. Panel administrativo | `/?view=admin` |
+
+Sugerencia: capturar el POS en 1440×900 y el tótem en una ventana de al menos 760×1100 (se escala para
+caber en la ventana).
+
+## Estructura
+
+```
+src/
+  App.jsx                    navegación entre modos y registro de ventas simuladas
+  data/                      productos y operaciones ficticias
+  hooks/                     useCart (estado local del carro), useFitScale
+  lib/                       formato CLP, ventas simuladas, iconos
+  components/                Button, Badge, Modal, QtyControl, ProductImage, TopBar, ResultSummary, ...
+  screens/
+    LoginScreen.jsx
+    cashier/                 Catalog, CartPanel, PaymentModal, CashierScreen
+    kiosk/KioskScreen.jsx
+    admin/AdminScreen.jsx
+```
+
+## Elementos exclusivamente visuales o simulados
+
+- Login sin credenciales; la selección solo cambia la interfaz mostrada.
+- Catálogo, precios, SKU, disponibilidad e imágenes (ilustraciones planas por categoría) ficticios.
+- Pago aprobado/rechazado: botones que simulan el resultado; no hay Transbank ni procesamiento de pagos.
+- Número de operación (`SIM-00xxxx`), horas y operaciones del panel: ficticios.
+- Documento tributario (Blueline) y sincronización ERP: solo etiquetas "No emitido / No sincronizado — Integración futura".
+- El prototipo nunca muestra una boleta válida ni afirma que exista una operación real.
+
+## Fuera de alcance
+
+Backend, base de datos, autenticación y permisos reales, integraciones con Transbank, Blueline y ERP,
+emisión de documentos tributarios, gestión de caja real, inventario, usuarios, persistencia y despliegue a producción.
