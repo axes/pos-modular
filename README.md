@@ -8,6 +8,11 @@
 Frontend de demostración de alta fidelidad: sin backend, sin base de datos, sin autenticación real,
 sin APIs externas y sin persistencia. Todos los datos son ficticios y viven en memoria del navegador.
 
+## Backend (en desarrollo)
+
+El MVP incorpora un backend FastAPI en [`backend/`](backend/README.md). Las decisiones de diseño y los cambios
+respecto de los documentos académicos se registran en [`docs/DECISIONES.md`](docs/DECISIONES.md).
+
 ## Requisitos
 
 - Node.js 18 o superior (probado con Node 22) y npm.
