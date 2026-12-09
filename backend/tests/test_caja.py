@@ -224,3 +224,12 @@ def test_ventas_del_turno(client, caja_h):
     nueva_venta(client, caja_h)
     nueva_venta(client, caja_h)
     assert len(client.get("/api/v1/caja/ventas", headers=caja_h).json()) == 2
+
+
+def test_fechas_en_utc_con_zona(client, caja_h):
+    v = nueva_venta(client, caja_h)
+    add(client, caja_h, v, id_producto="P01")
+    r = pagar(client, caja_h, v).json()
+    leida = client.get(f"/api/v1/caja/ventas/{v['id_venta']}", headers=caja_h).json()
+    for f in (r["fecha_hora"], r["fecha_pago"], leida["fecha_hora"]):
+        assert f.endswith("Z") or f.endswith("+00:00")

@@ -22,11 +22,15 @@ def numero_venta(id_venta: int) -> str:
 
 def _consulta():
     # populate_existing: refresca la venta aunque ya esté en la sesión (expire_on_commit=False).
-    return select(Venta).execution_options(populate_existing=True).options(
-        selectinload(Venta.detalles).selectinload(DetalleVenta.producto),
-        selectinload(Venta.pagos),
-        selectinload(Venta.terminal),
-        selectinload(Venta.usuario),
+    return (
+        select(Venta)
+        .execution_options(populate_existing=True)
+        .options(
+            selectinload(Venta.detalles).selectinload(DetalleVenta.producto),
+            selectinload(Venta.pagos),
+            selectinload(Venta.terminal),
+            selectinload(Venta.usuario),
+        )
     )
 
 

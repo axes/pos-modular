@@ -19,8 +19,26 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.types import TypeDecorator
 
 from app.db import Base
+
+
+class UTC(TypeDecorator):
+    """Fecha y hora siempre en UTC con zona. SQLite no guarda la zona: se agrega al leer."""
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is not None and value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc) if value is not None else None
+
+    def process_result_value(self, value, dialect):
+        if value is not None and value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return value
 
 
 def ahora() -> datetime:
@@ -144,7 +162,7 @@ class Sucursal(Base):
     fecha_inicio: Mapped[datetime | None] = mapped_column(Date)
     fecha_fin: Mapped[datetime | None] = mapped_column(Date)
     estado: Mapped[EstadoSucursal] = mapped_column(_enum(EstadoSucursal), default=EstadoSucursal.activa)
-    creada: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+    creada: Mapped[datetime] = mapped_column(UTC(), default=ahora)
 
 
 class Terminal(Base):
@@ -181,8 +199,8 @@ class Turno(Base):
     id_sucursal: Mapped[int] = mapped_column(ForeignKey("sucursales.id_sucursal"))
     id_terminal: Mapped[int] = mapped_column(ForeignKey("terminales.id_terminal"))
     id_usuario: Mapped[int] = mapped_column(ForeignKey("usuarios.id_usuario"))
-    apertura: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
-    cierre: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    apertura: Mapped[datetime] = mapped_column(UTC(), default=ahora)
+    cierre: Mapped[datetime | None] = mapped_column(UTC())
     monto_inicial: Mapped[int] = mapped_column(Integer, default=0)
     monto_contado: Mapped[int | None] = mapped_column(Integer)
     estado: Mapped[EstadoTurno] = mapped_column(_enum(EstadoTurno), default=EstadoTurno.abierto)
@@ -218,7 +236,7 @@ class MovimientoStock(Base):
     observacion: Mapped[str | None] = mapped_column(String(300))
     id_usuario: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id_usuario"))
     id_venta: Mapped[int | None] = mapped_column(ForeignKey("ventas.id_venta"))
-    fecha: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+    fecha: Mapped[datetime] = mapped_column(UTC(), default=ahora)
 
     producto: Mapped[Producto] = relationship()
     usuario: Mapped[Usuario | None] = relationship()
@@ -232,7 +250,7 @@ class Venta(Base):
     __table_args__ = (CheckConstraint("total >= 0", name="ck_venta_total"),)
 
     id_venta: Mapped[int] = mapped_column(primary_key=True)
-    fecha_hora: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+    fecha_hora: Mapped[datetime] = mapped_column(UTC(), default=ahora)
     id_sucursal: Mapped[int] = mapped_column(ForeignKey("sucursales.id_sucursal"), index=True)
     id_terminal: Mapped[int] = mapped_column(ForeignKey("terminales.id_terminal"))
     id_turno: Mapped[int | None] = mapped_column(ForeignKey("turnos.id_turno"), index=True)
@@ -241,7 +259,7 @@ class Venta(Base):
     total: Mapped[int] = mapped_column(Integer, default=0)
     estado: Mapped[EstadoVenta] = mapped_column(_enum(EstadoVenta), default=EstadoVenta.abierta)
     medio_pago: Mapped[str | None] = mapped_column(String(20))
-    fecha_pago: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    fecha_pago: Mapped[datetime | None] = mapped_column(UTC())
     motivo_anulacion: Mapped[str | None] = mapped_column(String(300))
     id_usuario_anulacion: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id_usuario"))
 
@@ -281,7 +299,7 @@ class Pago(Base):
     clave_idempotencia: Mapped[str | None] = mapped_column(String(80), unique=True)
     estado: Mapped[EstadoPago] = mapped_column(_enum(EstadoPago))
     detalle: Mapped[str | None] = mapped_column(String(300))
-    fecha: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+    fecha: Mapped[datetime] = mapped_column(UTC(), default=ahora)
 
     venta: Mapped[Venta] = relationship(back_populates="pagos")
 
@@ -296,7 +314,7 @@ class DocumentoTributario(Base):
     proveedor: Mapped[str] = mapped_column(String(30), default="simulado")
     estado_emision: Mapped[EstadoEmision] = mapped_column(_enum(EstadoEmision), default=EstadoEmision.pendiente)
     detalle_respuesta: Mapped[str | None] = mapped_column(Text)
-    fecha: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+    fecha: Mapped[datetime] = mapped_column(UTC(), default=ahora)
 
 
 class SincronizacionERP(Base):
@@ -304,7 +322,7 @@ class SincronizacionERP(Base):
 
     id_sincronizacion: Mapped[int] = mapped_column(primary_key=True)
     id_venta: Mapped[int] = mapped_column(ForeignKey("ventas.id_venta"))
-    fecha: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+    fecha: Mapped[datetime] = mapped_column(UTC(), default=ahora)
     intento: Mapped[int] = mapped_column(Integer, default=1)
     estado: Mapped[EstadoSync] = mapped_column(_enum(EstadoSync), default=EstadoSync.pendiente)
     detalle_respuesta: Mapped[str | None] = mapped_column(Text)
