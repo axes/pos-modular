@@ -10,6 +10,8 @@ La misma interfaz funciona de dos maneras:
 | **Operación (MVP)** | Hay servidor POS (backend) | Caja en `/` y administración en `/admin`, con datos reales |
 | **Demostración** | No hay backend (p. ej. Vercel) o se abre con `?demo` | Prototipo navegable con datos ficticios |
 
+Demo pública del MVP con backend: ver [`docs/DESPLIEGUE_RAILWAY.md`](docs/DESPLIEGUE_RAILWAY.md).
+
 ## Ejecutar el MVP en local
 
 ```bash
