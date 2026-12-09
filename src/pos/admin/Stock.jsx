@@ -26,6 +26,7 @@ function PrecioEditable({ valor, nulo = false, onGuardar }) {
 function Surtido({ sid, toast }) {
   const { datos, cargando, recargar } = useCarga(() => api('admin', `/admin/sucursales/${sid}/surtido`), [sid])
   const [q, setQ] = useState('')
+  const [conStock, setConStock] = useState(false)
   const [agregar, setAgregar] = useState('')
   const productos = useCarga(() => api('admin', '/admin/productos', { query: { incluir_inactivos: false } }), [])
   const guardar = async (pid, cambios) => {
@@ -34,7 +35,7 @@ function Surtido({ sid, toast }) {
   const quitar = async (p) => {
     try { const r = await api('admin', `/admin/sucursales/${sid}/surtido/${p.id_producto}`, { method: 'DELETE' }); toast(r.accion === 'oculto' ? 'Tenía movimientos: se ocultó' : 'Quitado del surtido'); recargar() } catch (e) { toast(e.message, 'error') }
   }
-  const lista = (datos || []).filter((p) => !q || `${p.nombre} ${p.sku} ${p.codigo_barras || ''}`.toLowerCase().includes(q.toLowerCase()))
+  const lista = (datos || []).filter((p) => (!conStock || p.stock > 0)).filter((p) => !q || `${p.nombre} ${p.sku} ${p.codigo_barras || ''}`.toLowerCase().includes(q.toLowerCase()))
   const fuera = (productos.datos || []).filter((p) => !(datos || []).some((s) => s.id_producto === p.id_producto))
   return (
     <Tarjeta titulo={`Surtido (${datos?.length ?? 0} productos)`} accion={
@@ -45,7 +46,10 @@ function Surtido({ sid, toast }) {
         </Select>
         <Button variant="outline" icon={Plus} disabled={!agregar} onClick={async () => { await guardar(agregar, {}); setAgregar('') }}>Agregar</Button>
       </div>}>
-      <Input className="mb-3 max-w-sm" placeholder="Filtrar" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="mb-3 flex flex-wrap items-center gap-4">
+        <Input className="max-w-sm" placeholder="Filtrar" value={q} onChange={(e) => setQ(e.target.value)} />
+        <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-5" checked={conStock} onChange={(e) => setConStock(e.target.checked)} /> Solo con stock</label>
+      </div>
       {cargando && !datos ? <Spinner /> : (
         <Tabla columnas={[{ t: '' }, { t: 'Producto' }, { t: 'Stock', derecha: true }, { t: 'Precio normal', derecha: true }, { t: 'Precio evento', derecha: true }, { t: 'Se cobra', derecha: true }, { t: '' }]}
                vacio="Sin productos. Use la carga Excel o agregue productos."

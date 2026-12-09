@@ -4,7 +4,7 @@ import Logo from '../../components/Logo'
 import Button from '../../components/Button'
 import Badge from '../../components/Badge'
 import QtyControl from '../../components/QtyControl'
-import { api, pesos } from '../api'
+import { api, pesos, pref } from '../api'
 import { Miniatura, Semaforo, Spinner, Vacio } from '../ui'
 import ModalPrecio from './ModalPrecio'
 import ModalPago from './ModalPago'
@@ -19,6 +19,7 @@ export default function PantallaVenta({ ses, toast, onSalir, onCerrada }) {
   const [categorias, setCategorias] = useState([])
   const [q, setQ] = useState('')
   const [categoria, setCategoria] = useState('')
+  const [soloStock, setSoloStock] = useState(() => pref.get('solo_con_stock', true))
   const [venta, setVenta] = useState(null)
   const [ocupado, setOcupado] = useState(false)
   const [modal, setModal] = useState(null) // precio | pago | ventas | cierre
@@ -85,13 +86,18 @@ export default function PantallaVenta({ ses, toast, onSalir, onCerrada }) {
     })
   }
 
+  const enCarroIds = useMemo(() => new Set((venta?.detalles || []).map((d) => d.id_producto)), [venta])
   const visibles = useMemo(() => {
     if (!catalogo) return []
     const t = q.trim().toLowerCase()
-    return catalogo.filter((p) => (!categoria || p.id_categoria === categoria)
+    return catalogo.filter((p) => (!soloStock || p.stock > 0 || enCarroIds.has(p.id_producto))
+      && (!categoria || p.id_categoria === categoria)
       && (!t || p.nombre.toLowerCase().includes(t) || p.sku.toLowerCase().includes(t) || (p.codigo_barras || '').includes(t)))
-  }, [catalogo, q, categoria])
-  const catsUsadas = categorias.filter((c) => catalogo?.some((p) => p.id_categoria === c.id_categoria))
+  }, [catalogo, q, categoria, soloStock, enCarroIds])
+  const base = soloStock ? (catalogo || []).filter((p) => p.stock > 0) : catalogo || []
+  const catsUsadas = categorias.filter((c) => base.some((p) => p.id_categoria === c.id_categoria))
+  const ocultos = soloStock ? (catalogo || []).filter((p) => p.stock <= 0).length : 0
+  const alternarStock = () => { setSoloStock(!soloStock); pref.set('solo_con_stock', !soloStock) }
   const enCarro = Object.fromEntries((venta?.detalles || []).map((d) => [d.id_producto, d.cantidad]))
   const lineas = venta?.estado === 'abierta' ? venta.detalles : []
 
@@ -134,7 +140,14 @@ export default function PantallaVenta({ ses, toast, onSalir, onCerrada }) {
                      className="h-14 w-full rounded-xl border-2 border-dashed border-navy-300 bg-navy-50 pl-12 pr-4 outline-none focus:border-navy-600" />
             </form>
           </div>
-          <div className="flex flex-wrap gap-2" role="tablist">
+          <div className="flex flex-wrap items-center gap-2" role="tablist">
+            <button type="button" role="switch" aria-checked={soloStock} onClick={alternarStock}
+                    className="mr-1 flex min-h-11 items-center gap-2 rounded-xl border-2 border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700">
+              <span className={`relative h-6 w-11 rounded-full transition ${soloStock ? 'bg-green-600' : 'bg-slate-300'}`}>
+                <span className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-all ${soloStock ? 'left-[1.375rem]' : 'left-0.5'}`} />
+              </span>
+              Solo con stock
+            </button>
             {[{ id_categoria: '', nombre: 'Todos' }, ...catsUsadas].map((c) => (
               <button key={c.id_categoria} role="tab" aria-selected={categoria === c.id_categoria} onClick={() => setCategoria(c.id_categoria)}
                       className={`min-h-11 rounded-xl border-2 px-4 font-semibold ${categoria === c.id_categoria ? 'border-navy-900 bg-navy-900 text-white' : 'border-slate-200 bg-white text-slate-700'}`}>
@@ -144,7 +157,9 @@ export default function PantallaVenta({ ses, toast, onSalir, onCerrada }) {
           </div>
           <div className="scroll-thin min-h-0 flex-1 overflow-y-auto pb-2">
             {!catalogo ? <div className="grid place-items-center py-16"><Spinner /></div>
-              : visibles.length === 0 ? <Vacio>{catalogo.length ? 'Sin resultados.' : 'Esta sucursal no tiene productos cargados.'}</Vacio> : (
+              : visibles.length === 0 ? <Vacio>{catalogo.length ? (ocultos ? `Sin resultados con stock. Hay ${ocultos} producto(s) sin stock ocultos.` : 'Sin resultados.') : 'Esta sucursal no tiene productos cargados.'}</Vacio> : (
+                <>
+                {ocultos > 0 && <p className="mb-2 text-xs text-slate-500">{ocultos} producto(s) sin stock ocultos · el lector de códigos igual los encuentra</p>}
                 <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-4">
                   {visibles.map((p) => {
                     const [tono, texto] = DISP[p.disponibilidad]
@@ -168,6 +183,7 @@ export default function PantallaVenta({ ses, toast, onSalir, onCerrada }) {
                     )
                   })}
                 </div>
+                </>
               )}
           </div>
         </section>
