@@ -57,7 +57,7 @@ Sirve como insumo para actualizar los entregables de PEP801.
 - **Motivo:** las ventas en ferias y eventos se analizan por evento; es el término estándar en sistemas POS (p. ej. Vitepos).
 - **Documentos a ajustar:** modelo de datos y diseño funcional (nuevo módulo Sucursales); alcance del MVP.
 
-## D-012 · 2026-12-08 · La caja es la vista del cajero; se reemplaza "Caja" por Terminal + Turno
+## D-012 · 2026-12-08 · La caja es la vista del cajero; se reemplaza "Caja" por Terminal + Turno *(ajustada por D-019)*
 - **Decisión:** la "caja" deja de ser una entidad que se abre por terminal. Ahora hay **Terminales** (Caja 1, Caja 2, Tótem 1) y **Turnos**: el cajero inicia sesión en un terminal, abre su turno con efectivo inicial y lo cierra con cuadratura (esperado vs. contado). Un turno abierto por terminal y por cajero.
 - **Motivo:** responder quién vendió qué, dónde y cuándo, y cuadrar el efectivo por turno.
 - **Documentos a ajustar:** entidad Caja del ER (pasa a Terminal y Turno), módulo Caja y casos de prueba.
@@ -67,7 +67,7 @@ Sirve como insumo para actualizar los entregables de PEP801.
 - **Motivo:** controlar productos dañados o mermados, que no deben venderse, y permitir la revisión posterior.
 - **Documentos a ajustar:** nuevo módulo de inventario por sucursal en el diseño funcional y en el modelo de datos.
 
-## D-014 · 2026-12-08 · El stock se descuenta al confirmar el pago
+## D-014 · 2026-12-08 · El stock se descuenta al confirmar el pago *(ampliada por D-020)*
 - **Decisión:** el carrito no reserva stock; se valida al agregar (no más de lo disponible) y se descuenta de forma atómica al aprobarse el pago. Si otra caja vendió antes, el pago se rechaza por stock insuficiente sin descontar nada.
 - **Motivo:** evitar bloqueos por carritos abandonados manteniendo la consistencia entre varias cajas.
 
@@ -76,10 +76,38 @@ Sirve como insumo para actualizar los entregables de PEP801.
 - **Motivo:** separar operación y gestión; un PIN es rápido en pantallas táctiles.
 - **Documentos a ajustar:** módulo Usuarios y perfiles; riesgos de seguridad (credenciales demo, PIN).
 
-## D-016 · 2026-12-08 · Pago simulado en el servidor y anulación con motivo
+## D-016 · 2026-12-08 · Pago simulado en el servidor y anulación con motivo *(reemplazada por D-022)*
 - **Decisión:** el pago se registra en el servidor con resultado simulado (aprobado o rechazado), identificador `SIM-…` y clave de idempotencia para no cobrar dos veces. Un administrador puede anular una venta pagada indicando motivo; el stock se repone con un movimiento de anulación.
 - **Motivo:** completar el flujo del MVP (Semana 5) sin depender de Transbank, manteniendo trazabilidad.
 
 ## D-017 · 2026-12-08 · Hora de Chile configurable
 - **Decisión:** las fechas se guardan en UTC y la API las presenta en la zona de operación `POS_ZONA_HORARIA` (por defecto `America/Santiago`, con su desfase `-03:00` o `-04:00`). Los filtros por día (ventas del 8 de diciembre) usan días chilenos. `/health` informa la zona y la hora local del servidor.
 - **Motivo:** el sistema opera en Chile; reportes y cierres deben coincidir con la hora local, también al cambiar el horario de verano e invierno. Guardar en UTC evita ambigüedades en esos cambios.
+
+## D-018 · 2026-12-09 · Surtido, precio y stock por sucursal
+- **Decisión:** cada sucursal tiene su surtido (`ProductoSucursal`): solo se venden los productos cargados en ella, con stock, precio normal y precio de evento propios (se cobra el de evento si existe). Un producto puede ocultarse sin borrarse. Se elimina la necesidad de "dejar en borrador" productos y stocks en cero antes de cada evento.
+- **Motivo:** operación real de Devir: cada evento lleva una lista acotada de productos y puede tener precios distintos a otra sucursal.
+- **Documentos a ajustar:** modelo de datos (nueva entidad), diseño funcional de Productos y Stock.
+
+## D-019 · 2026-12-09 · Ingreso del cajero: PIN de 4 dígitos, luego sucursal y caja
+- **Decisión:** el cajero inicia sesión con usuario y PIN de 4 dígitos (lo cambia un administrador) y luego elige la sucursal y la caja, porque puede haber varios eventos en paralelo. Una persona por caja. El inicio de caja (monto inicial) y la cuadratura son opcionales.
+
+## D-020 · 2026-12-09 · Venta sin stock en sistema con observación
+- **Decisión:** el cajero verifica físicamente el producto. Si el sistema registra menos stock, la sucursal puede permitir vender igual (configurable; activo por defecto en sucursales nuevas): se advierte en pantalla, el stock puede quedar negativo y la venta queda **con observación** para revisarla en el informe del evento.
+
+## D-021 · 2026-12-09 · Descuentos adicionales autorizados con PIN de administrador
+- **Decisión:** el cajero puede bajar el precio unitario de una línea (aplica a todas sus unidades). Bajo el precio vigente de la sucursal requiere usuario y PIN de autorización de un administrador, distinto de su contraseña y con vencimiento (24 h por defecto) para obligar a rotarlo; no se puede repetir el PIN anterior. No se permite subir el precio. Cada cambio queda en `AjustePrecio` (precio anterior y nuevo, cajero, autorizador, motivo).
+
+## D-022 · 2026-12-09 · Pago real registrado: Transbank externo y efectivo con vuelto
+- **Decisión:** se elimina el resultado simulado. Con tarjeta, el pago se aprueba en la máquina Smart POS de Transbank y el cajero ingresa el código de transacción del voucher (obligatorio y único); tipo de tarjeta y cuotas son opcionales. En efectivo se registra el monto recibido y el vuelto. El botón PAGAR deja la venta pagada y descuenta el stock.
+
+## D-023 · 2026-12-09 · Boleta electrónica con Blueline y registro en Softland
+- **Decisión:** "Generar boleta" solicita folio y luego genera el TED en Blueline; se guarda folio, URL del PDF y TED. Neto = round(total/1,19), IVA = total − neto (igual al caso real 19.000 → 15.966 + 3.034); el neto se reparte por línea. Tras la boleta se envía la venta a la API de Softland (Bearer token) con los mismos montos; los códigos de bodega, vendedor y auxiliar se configuran por sucursal. Ambas integraciones son asíncronas: si fallan quedan en cola con reintentos (la venta no se bloquea) y el folio se reutiliza para no perder folios. URLs, token y datos del emisor solo en `.env`; sin ellos funcionan en modo simulado.
+- **Pendiente de validar con pruebas reales:** precio unitario neto con decimales cuando la cantidad es mayor a 1; impresión térmica del PDF417 y envío por email.
+
+## D-024 · 2026-12-09 · Semáforo de conexiones
+- **Decisión:** `/estado/conexiones` informa internet, Blueline y Softland mediante verificación TCP con caché (no consume las APIs ni folios). Transbank se muestra como externo.
+
+## D-025 · 2026-12-09 · Catálogo maestro, carga Excel, copia de eventos e informe
+- **Decisión:** el administrador gestiona productos (SKU = código Softland, código de barras separado, categoría, imagen guardada en el servidor) e importa el maestro desde Excel. La carga de stock y precios por sucursal se hace con Excel/CSV (SKU, Nombre Producto, Cantidad, Precio Normal, Precio Evento) en dos pasos: previsualización con errores y avisos, y confirmación todo-o-nada con documento de referencia (guía de despacho). Una sucursal nueva puede copiar surtido, precios, cajas y parámetros de otra (el stock parte en cero). El informe del evento muestra ventas, descuentos, stock final, movimientos, observaciones e integraciones, y se exporta a Excel con una hoja "Reingreso bodega".
+- **Fuera de alcance por ahora:** reingreso automático a bodega con autorización (módulo opcional futuro), cross-sell/up-sell, nota de crédito para anular ventas con boleta emitida.

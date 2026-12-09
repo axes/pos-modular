@@ -1,4 +1,4 @@
-"""Catálogo público (sin stock). El stock por sucursal se consulta en /caja/catalogo o /admin."""
+"""Catálogo público de referencia (sin precios de sucursal ni stock)."""
 
 from typing import Annotated
 
@@ -17,25 +17,21 @@ def listar_categorias(db: DB):
 
 
 @router.get("/productos", response_model=list[ProductoOut])
-def listar_productos(
-    db: DB,
-    q: Annotated[str | None, Query(max_length=80, description="Texto en nombre o SKU")] = None,
-    categoria: Annotated[str | None, Query(max_length=30)] = None,
-):
-    return svc.buscar_productos(db, q=q, categoria=categoria)
+def listar_productos(db: DB, q: Annotated[str | None, Query(max_length=80)] = None, categoria: str | None = None):
+    return [svc.producto_a_dict(p) for p in svc.buscar_productos(db, q, categoria)]
 
 
-@router.get("/productos/sku/{sku}", response_model=ProductoOut)
-def producto_por_sku(sku: str, db: DB):
-    producto = svc.obtener_por_sku(db, sku)
-    if not producto:
-        raise HTTPException(status_code=404, detail="Código no encontrado en el catálogo")
-    return producto
+@router.get("/productos/codigo/{codigo}", response_model=ProductoOut, summary="Buscar por código de barras o SKU")
+def por_codigo(codigo: str, db: DB):
+    p = svc.por_codigo(db, codigo)
+    if not p:
+        raise HTTPException(404, "Código no encontrado en el catálogo")
+    return svc.producto_a_dict(p)
 
 
 @router.get("/productos/{id_producto}", response_model=ProductoOut)
 def obtener_producto(id_producto: str, db: DB):
-    producto = svc.obtener_producto(db, id_producto)
-    if not producto:
-        raise HTTPException(status_code=404, detail="Producto no encontrado")
-    return producto
+    p = svc.db_get_producto(db, id_producto)
+    if not p:
+        raise HTTPException(404, "Producto no encontrado")
+    return svc.producto_a_dict(p)

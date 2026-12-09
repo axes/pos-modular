@@ -36,69 +36,62 @@ ruff check .    # lint
 
 | Concepto | Qué es |
 |---|---|
-| **Sucursal** | Evento, tienda o ubicación (p. ej. "Feria del Libro 2027"). Agrupa terminales, stock, turnos y ventas. |
-| **Terminal** | Equipo de la sucursal: caja (venta asistida) o tótem. |
-| **Turno** | Sesión de un cajero en un terminal: apertura con efectivo inicial, ventas y cierre con cuadratura. |
-| **Stock** | Cantidad por producto en cada sucursal. Todo cambio queda en un movimiento auditable. |
+| **Sucursal** | Evento, tienda o ubicación (p. ej. "Colegio San José 2026"). Agrupa cajas, surtido, stock, turnos y ventas. Se puede crear copiando la configuración de otra. |
+| **Surtido** | Productos habilitados en la sucursal, con **stock**, **precio normal** y **precio de evento** propios. Solo estos se venden en esa sucursal. |
+| **Caja (terminal)** | Equipo de la sucursal (Caja 1, Caja 2…). Una persona por caja. |
+| **Turno** | Sesión del cajero en una caja; el monto inicial y la cuadratura son opcionales. |
+| **Movimiento de stock** | Registro auditable de cada cambio: carga Excel, incremento, decremento con motivo, venta o anulación. |
+
+## Flujo del cajero
+
+1. `POST /api/v1/auth/caja/login` (usuario + PIN de 4 dígitos)
+2. `GET /api/v1/caja/opciones` → sucursales activas y sus cajas (indica si están en uso)
+3. `POST /api/v1/caja/seleccionar` → token de la caja elegida
+4. `POST /api/v1/caja/turno` (monto inicial opcional; si ya estaba abierto, lo retoma)
+5. Venta: crear, agregar por **código de barras o SKU**, ajustar cantidades
+6. Descuento adicional: `PUT …/items/{id}/precio` con **usuario y PIN de autorización de un administrador**
+7. **PAGAR**: tarjeta (código de transacción del voucher Transbank) o efectivo (monto recibido → vuelto)
+8. **Generar boleta** (`POST …/boleta`): Blueline (folio + TED). Si no hay internet queda en cola.
+9. El envío a Softland se hace automáticamente después de la boleta (con reintentos).
+
+Si el sistema registra menos stock que el físico, la sucursal puede permitir vender igual: la venta queda
+**con observación** para revisarla en el informe del evento (configurable con `permitir_venta_sin_stock`).
 
 ## Credenciales de demostración (semilla)
 
-| Rol | Usuario | Clave | Dónde |
-|---|---|---|---|
-| Administrador | `admin` | `admin1234` (cambiar con `POS_ADMIN_PASSWORD`) | `/api/v1/auth/admin/login` |
-| Cajero | `cajero1` / `cajero2` | PIN `1234` / `5678` | `/api/v1/auth/caja/login` (+ terminal) |
-
-La semilla crea la sucursal "Tienda Demo" con Caja 1, Caja 2 y Tótem 1, y stock inicial. **En producción usar
-`POS_SEED_ON_STARTUP=false`** y crear los usuarios reales desde administración.
-
-## Endpoints
-
-Todas las rutas `/admin` y `/caja` requieren `Authorization: Bearer <token>` del rol correspondiente.
-
-**Autenticación y públicos**
-
-| Método | Ruta | Descripción |
+| Rol | Usuario | Clave |
 |---|---|---|
-| POST | `/api/v1/auth/admin/login` | Usuario + contraseña → token de administrador |
-| POST | `/api/v1/auth/caja/login` | Usuario + PIN + `id_terminal` → token de cajero |
-| GET | `/api/v1/terminales` | Terminales activos (para configurar cada PC como Caja 1, Caja 2…) |
-| GET | `/api/v1/categorias`, `/api/v1/productos`, `/api/v1/productos/{id}`, `/api/v1/productos/sku/{sku}` | Catálogo sin stock |
-| GET | `/health` | Estado del servicio |
+| Administrador | `admin` | `admin1234` (`POS_ADMIN_PASSWORD`). Debe definir su PIN de autorización en `/admin/yo/pin-autorizacion`. |
+| Cajero | `cajero1` / `cajero2` | PIN `1234` / `5678` |
 
-**Caja (cajero)** — opera siempre sobre el terminal y la sucursal de su sesión
+**En producción usar `POS_SEED_ON_STARTUP=false`.**
 
-| Método | Ruta | Descripción |
-|---|---|---|
-| GET | `/api/v1/caja/sesion` | Cajero, terminal, sucursal y turno abierto |
-| POST | `/api/v1/caja/turno` | Abrir turno (`monto_inicial`) |
-| POST | `/api/v1/caja/turno/cerrar` | Cerrar turno (`monto_contado`) → cuadratura |
-| GET | `/api/v1/caja/catalogo?q=&categoria=&solo_vendibles=` | Productos con stock de la sucursal |
-| POST / GET | `/api/v1/caja/ventas` | Crear venta / ventas del turno |
-| GET | `/api/v1/caja/ventas/{id}` | Detalle |
-| POST | `/api/v1/caja/ventas/{id}/items` | Agregar por `id_producto` o `sku` |
-| PUT / DELETE | `/api/v1/caja/ventas/{id}/items/{id_producto}` | Fijar cantidad / quitar |
-| POST | `/api/v1/caja/ventas/{id}/cancelar` | Cancelar (no toca stock) |
-| POST | `/api/v1/caja/ventas/{id}/pagar` | Pago **simulado** (`medio`, `resultado`, `clave_idempotencia`); si se aprueba descuenta stock |
+## Integraciones (Blueline y Softland)
 
-**Administración**
+Se configuran en `backend/.env` (ver `.env.example`). **Las URLs, el token y los datos del emisor no se suben
+al repositorio.** Sin URLs, el sistema funciona en **modo simulado** (folio 9000xx, sin PDF) y lo indica.
 
-| Método | Ruta | Descripción |
-|---|---|---|
-| GET / POST | `/api/v1/admin/sucursales` | Listar / crear sucursal (evento, tienda, otro) |
-| GET / PATCH | `/api/v1/admin/sucursales/{id}` | Ver / editar, cerrar o reabrir |
-| GET / POST | `/api/v1/admin/sucursales/{id}/terminales` | Terminales de la sucursal |
-| PATCH | `/api/v1/admin/terminales/{id}` | Renombrar o desactivar terminal |
-| GET / POST / PATCH | `/api/v1/admin/usuarios` | Cajeros (PIN) y administradores (contraseña) |
-| GET | `/api/v1/admin/sucursales/{id}/stock` | Stock y disponibilidad |
-| POST | `/api/v1/admin/sucursales/{id}/stock/ajustes` | Asignación inicial, incremento o decremento con motivo |
-| GET | `/api/v1/admin/sucursales/{id}/stock/movimientos` | Auditoría de movimientos |
-| GET | `/api/v1/admin/turnos`, `/api/v1/admin/turnos/{id}` | Turnos con cuadratura |
-| GET | `/api/v1/admin/ventas?id_sucursal=&id_turno=&estado=&desde=&hasta=` | Ventas |
-| POST | `/api/v1/admin/ventas/{id}/anular` | Anular venta pagada con motivo (repone stock) |
-| GET | `/api/v1/admin/sucursales/{id}/resumen` | Total vendido, por medio de pago y unidades |
+- Neto e IVA: `neto = round(total / 1,19)`, `IVA = total − neto`; el neto se reparte por línea para que cuadre.
+- El folio se guarda apenas se obtiene; si falla la generación de la boleta se reintenta con el mismo folio.
+- `GET /api/v1/estado/conexiones`: semáforo de internet, Blueline y Softland (verificación TCP en caché,
+  no consume las APIs).
 
-Errores de regla de negocio responden `409`, datos inválidos `422`, sin sesión `401`, sin permiso `403` y
-recursos inexistentes `404`, siempre con `{"detail": "mensaje"}`.
+## Endpoints principales
+
+Documentación completa e interactiva en `/docs`.
+
+| Área | Rutas |
+|---|---|
+| Autenticación | `POST /auth/admin/login`, `POST /auth/caja/login`, `GET /caja/opciones`, `POST /caja/seleccionar` |
+| Caja | `GET /caja/sesion`, `POST /caja/turno`, `POST /caja/turno/cerrar`, `GET /caja/catalogo`, `/caja/ventas/…` (items, precio, pagar, cancelar, boleta) |
+| Estado | `GET /estado/conexiones`, `GET /health` |
+| Admin · organización | `/admin/sucursales` (crear con `copiar_de`), `/admin/sucursales/{id}/terminales`, `/admin/usuarios`, `/admin/yo/pin-autorizacion` |
+| Admin · catálogo | `/admin/categorias`, `/admin/productos` (+ `/imagen`, `/importar`) |
+| Admin · surtido y stock | `/admin/sucursales/{id}/surtido`, `/stock/ajustes`, `/stock/movimientos`, `/cargas/previsualizar`, `/cargas/confirmar`, `/admin/cargas/plantilla` |
+| Admin · ventas e informes | `/admin/ventas` (anular, revisar observación), `/admin/turnos`, `/admin/integraciones/pendientes`, `/admin/integraciones/procesar`, `/admin/sucursales/{id}/reporte`, `/reporte.xlsx` |
+
+Todas las rutas llevan el prefijo `/api/v1`. Errores: `409` regla de negocio, `422` datos inválidos, `401` sin
+sesión, `403` sin permiso, `404` no existe; siempre con `{"detail": "mensaje"}`.
 
 ## Estructura
 
@@ -106,6 +99,9 @@ recursos inexistentes `404`, siempre con `{"detail": "mensaje"}`.
 app/
   main.py        aplicación, CORS, errores y publicación del frontend
   security.py    hash de contraseñas/PIN y tokens JWT
+  tiempo.py      zona horaria de operación
+  worker.py      cola en segundo plano (boletas pendientes y Softland)
+  integraciones/ Blueline, Softland, cálculo de neto/IVA y semáforo de conexiones
   deps.py        sesión de base de datos y usuario autenticado por rol
   __main__.py    arranque en red local (python -m app)
   errors.py      errores de dominio

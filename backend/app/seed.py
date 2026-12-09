@@ -9,7 +9,7 @@ from app.models import (
     MovimientoStock,
     Perfil,
     Producto,
-    StockSucursal,
+    ProductoSucursal,
     Sucursal,
     Terminal,
     TipoMovimiento,
@@ -28,6 +28,8 @@ CATEGORIAS = [
 ]
 
 # (id, sku, nombre, categoría, precio CLP, stock inicial en la sucursal demo, imagen_ref)
+# Códigos de barras ficticios: 7800000000 + número de producto.
+PRECIOS_EVENTO_DEMO = {"P01": 29990, "P06": 21990}
 PRODUCTOS = [
     ("P01", "JM-1001", "Aventureros del Valle", "estrategia", 34990, 20, "Castle"),
     ("P02", "JM-1002", "Ruta de Mercaderes", "estrategia", 29990, 20, "Map"),
@@ -61,7 +63,17 @@ def seed(db: Session) -> bool:
     for orden, (cid, nombre) in enumerate(CATEGORIAS):
         db.add(Categoria(id_categoria=cid, nombre=nombre, orden=orden))
     for pid, sku, nombre, cat, precio, _, img in PRODUCTOS:
-        db.add(Producto(id_producto=pid, sku=sku, nombre=nombre, id_categoria=cat, precio=precio, imagen_ref=img))
+        db.add(
+            Producto(
+                id_producto=pid,
+                sku=sku,
+                nombre=nombre,
+                id_categoria=cat,
+                precio=precio,
+                imagen_ref=img,
+                codigo_barras=f"7800000000{int(pid[1:]):03d}",
+            )
+        )
 
     admin = Usuario(
         username="admin",
@@ -73,13 +85,20 @@ def seed(db: Session) -> bool:
     for username, nombre, pin in CAJEROS_DEMO:
         db.add(Usuario(username=username, nombre=nombre, perfil=Perfil.cajero, pin_hash=hash_secreto(pin)))
 
-    sucursal = Sucursal(nombre=SUCURSAL_DEMO, tipo=TipoSucursal.tienda)
+    sucursal = Sucursal(nombre=SUCURSAL_DEMO, tipo=TipoSucursal.tienda, permitir_venta_sin_stock=False)
     db.add(sucursal)
     db.flush()
     for nombre, tipo in TERMINALES_DEMO:
         db.add(Terminal(id_sucursal=sucursal.id_sucursal, nombre=nombre, tipo=tipo))
     for pid, *_, stock, _ in PRODUCTOS:
-        db.add(StockSucursal(id_sucursal=sucursal.id_sucursal, id_producto=pid, cantidad=stock))
+        db.add(
+            ProductoSucursal(
+                id_sucursal=sucursal.id_sucursal,
+                id_producto=pid,
+                stock=stock,
+                precio_evento=PRECIOS_EVENTO_DEMO.get(pid),
+            )
+        )
         if stock:
             db.add(
                 MovimientoStock(

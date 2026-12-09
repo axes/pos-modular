@@ -75,8 +75,8 @@ Para actualizar: `git pull`, `npm run build` y reiniciar `python -m app`.
   ```
 
   y reiniciar con `wsl --shutdown`. Alternativa: ejecutar el servidor con Python instalado directamente en Windows.
-- Pagos (Transbank) y emisión tributaria (Blueline) requerirán internet cuando se integren; la venta local funciona
-  solo con la red interna.
+- **Ventas sin internet:** la venta y el pago se registran en el servidor local. Las boletas (Blueline) y el
+  registro en Softland quedan en cola y se envían cuando vuelve la conexión. Transbank opera en su propia máquina.
 
 ## Configuración (variables `POS_`, archivo `backend/.env`)
 
@@ -97,12 +97,20 @@ La base de datos es el archivo `backend/pos.db` (y sus archivos `-wal`/`-shm` mi
 Para respaldar, detener el servidor y copiar `pos.db`. No subir `pos.db` ni `.jwt_secret` al repositorio
 (ya están en `.gitignore`).
 
+## Integraciones
+
+Completar en `backend/.env` las variables `POS_BLUELINE_*`, `POS_DTE_*`, `POS_SOFTLAND_*` y `POS_ERP_*`
+(ver `backend/.env.example`). Mientras estén vacías, las integraciones funcionan en modo simulado.
+Usar endpoints `https` en producción cuando el proveedor lo permita.
+
 ## Primer uso en producción
 
 1. Arrancar con `POS_SEED_ON_STARTUP=false` y crear el primer administrador (pendiente: comando de
    inicialización; mientras tanto, usar la semilla y cambiar la contraseña del `admin`).
-2. En `/admin`: crear la sucursal, sus terminales, los cajeros con su PIN y asignar el stock inicial.
-3. En cada PC: abrir `http://IP-DEL-SERVIDOR:8000`, elegir el terminal y que el cajero inicie sesión.
+2. En `/admin`: crear la sucursal (o copiar un evento anterior), sus cajas y los cajeros con su PIN.
+3. Cargar el Excel de stock y precios del evento (SKU, Nombre Producto, Cantidad, Precio Normal, Precio Evento).
+4. Cada administrador define su PIN de autorización de descuentos (vence; rotarlo en cada evento).
+5. En cada PC: abrir `http://IP-DEL-SERVIDOR:8000`; el cajero entra con su PIN y elige sucursal y caja.
 
 ## Desarrollo (frontend y backend por separado)
 

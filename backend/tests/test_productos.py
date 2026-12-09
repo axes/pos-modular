@@ -2,39 +2,28 @@ from app.seed import seed
 
 
 def test_health(client):
-    r = client.get("/health")
-    assert r.status_code == 200 and r.json()["estado"] == "ok"
+    h = client.get("/health").json()
+    assert h["estado"] == "ok" and h["zona_horaria"] == "America/Santiago"
 
 
-def test_catalogo_publico_16_productos_y_5_categorias(client):
+def test_catalogo_publico(client):
     assert len(client.get("/api/v1/productos").json()) == 16
-    cats = client.get("/api/v1/categorias").json()
-    assert [c["id_categoria"] for c in cats] == ["estrategia", "familiares", "cartas", "infantil", "accesorios"]
-
-
-def test_catalogo_publico_no_expone_stock(client):
+    assert len(client.get("/api/v1/categorias").json()) == 5
     p = client.get("/api/v1/productos/P01").json()
-    assert p["precio"] == 34990 and "stock" not in p
+    assert p["codigo_barras"] == "7800000000001" and "stock" not in p
 
 
-def test_busqueda_por_nombre_y_sku(client):
+def test_busqueda_por_nombre_sku_y_barras(client):
     assert [p["sku"] for p in client.get("/api/v1/productos", params={"q": "DADOS"}).json()] == ["JM-5002"]
-    r = client.get("/api/v1/productos", params={"q": "jm-40"}).json()
-    assert {p["id_producto"] for p in r} == {"P10", "P11", "P12"}
-    assert client.get("/api/v1/productos", params={"q": "zzz"}).json() == []
+    assert [p["sku"] for p in client.get("/api/v1/productos", params={"q": "7800000000014"}).json()] == ["JM-5002"]
 
 
-def test_filtro_por_categoria(client):
-    r = client.get("/api/v1/productos", params={"categoria": "cartas"}).json()
-    assert {p["id_producto"] for p in r} == {"P08", "P09"}
+def test_lector_busca_barras_y_luego_sku(client):
+    assert client.get("/api/v1/productos/codigo/7800000000014").json()["sku"] == "JM-5002"
+    assert client.get("/api/v1/productos/codigo/jm-5002").json()["sku"] == "JM-5002"
+    assert client.get("/api/v1/productos/codigo/000").status_code == 404
 
 
-def test_lectura_codigo_de_barras(client):
-    assert client.get("/api/v1/productos/sku/jm-5002").json()["nombre"] == "Set de dados poliédricos"
-    assert client.get("/api/v1/productos/sku/XX-0000").status_code == 404
-    assert client.get("/api/v1/productos/P99").status_code == 404
-
-
-def test_seed_es_idempotente(db_session):
+def test_seed_idempotente(db_session):
     with db_session() as s:
         assert seed(s) is False

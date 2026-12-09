@@ -8,10 +8,15 @@ from app.tiempo import FechaHora
 
 class SucursalIn(BaseModel):
     nombre: str = Field(min_length=2, max_length=100, examples=["Feria del Libro 2027"])
-    tipo: TipoSucursal = TipoSucursal.evento
+    tipo: TipoSucursal | None = None
     direccion: str | None = Field(default=None, max_length=200)
     fecha_inicio: date | None = None
     fecha_fin: date | None = None
+    permitir_venta_sin_stock: bool | None = None
+    erp_cod_bodega: str | None = Field(default=None, max_length=20)
+    erp_cod_vendedor: str | None = Field(default=None, max_length=20)
+    erp_cod_aux: str | None = Field(default=None, max_length=30)
+    copiar_de: int | None = Field(default=None, description="Copia surtido, precios, cajas y parámetros (stock en 0)")
 
 
 class SucursalCambios(BaseModel):
@@ -21,6 +26,10 @@ class SucursalCambios(BaseModel):
     fecha_inicio: date | None = None
     fecha_fin: date | None = None
     estado: EstadoSucursal | None = None
+    permitir_venta_sin_stock: bool | None = None
+    erp_cod_bodega: str | None = Field(default=None, max_length=20)
+    erp_cod_vendedor: str | None = Field(default=None, max_length=20)
+    erp_cod_aux: str | None = Field(default=None, max_length=30)
 
 
 class SucursalOut(BaseModel):
@@ -33,6 +42,11 @@ class SucursalOut(BaseModel):
     fecha_inicio: date | None
     fecha_fin: date | None
     estado: EstadoSucursal
+    permitir_venta_sin_stock: bool
+    erp_cod_bodega: str | None
+    erp_cod_vendedor: str | None
+    erp_cod_aux: str | None
+    id_sucursal_origen: int | None
     creada: FechaHora
 
 
@@ -56,29 +70,19 @@ class TerminalOut(BaseModel):
     activo: bool
 
 
-class TerminalPublico(BaseModel):
-    """Para la pantalla de configuración del terminal (sin datos sensibles)."""
-
-    id_terminal: int
-    nombre: str
-    tipo: TipoTerminal
-    id_sucursal: int
-    sucursal: str
-
-
 class UsuarioIn(BaseModel):
     username: str = Field(min_length=3, max_length=40, pattern=r"^[a-zA-Z0-9._-]+$")
     nombre: str = Field(min_length=2, max_length=80)
     perfil: Perfil
     password: str | None = Field(default=None, max_length=128, description="Requerida para administradores")
-    pin: str | None = Field(default=None, description="4 a 6 dígitos, requerido para cajeros")
+    pin: str | None = Field(default=None, description="4 dígitos, requerido para cajeros")
 
 
 class UsuarioCambios(BaseModel):
     nombre: str | None = Field(default=None, min_length=2, max_length=80)
     activo: bool | None = None
     password: str | None = Field(default=None, max_length=128)
-    pin: str | None = None
+    pin: str | None = Field(default=None, description="Nuevo PIN del cajero (4 dígitos)")
 
 
 class UsuarioOut(BaseModel):
@@ -91,6 +95,17 @@ class UsuarioOut(BaseModel):
     activo: bool
 
 
+class AdminOut(UsuarioOut):
+    pin_autorizacion_vence: FechaHora | None
+
+
+class PinAutorizacionIn(BaseModel):
+    pin: str = Field(pattern=r"^\d{4,6}$", description="PIN para autorizar descuentos (4 a 6 dígitos)")
+    horas: int | None = Field(
+        default=None, ge=1, le=24 * 31, description="Vigencia; por defecto POS_HORAS_PIN_AUTORIZACION"
+    )
+
+
 class LoginAdminIn(BaseModel):
     username: str = Field(max_length=40)
     password: str = Field(max_length=128)
@@ -98,7 +113,10 @@ class LoginAdminIn(BaseModel):
 
 class LoginCajeroIn(BaseModel):
     username: str = Field(max_length=40)
-    pin: str = Field(max_length=6)
+    pin: str = Field(max_length=4)
+
+
+class SeleccionarCajaIn(BaseModel):
     id_terminal: int
 
 
@@ -110,5 +128,30 @@ class TokenAdminOut(BaseModel):
 class TokenCajeroOut(BaseModel):
     token: str
     usuario: UsuarioOut
+
+
+class CajaOpcion(BaseModel):
+    id_terminal: int
+    nombre: str
+    en_uso_por: str | None
+    mi_turno_abierto: bool
+
+
+class SucursalOpcion(BaseModel):
+    id_sucursal: int
+    nombre: str
+    tipo: TipoSucursal
+    cajas: list[CajaOpcion]
+
+
+class OpcionesCajaOut(BaseModel):
+    sucursales: list[SucursalOpcion]
+    turno_abierto: dict | None
+
+
+class CajaSeleccionadaOut(BaseModel):
+    token: str
+    usuario: UsuarioOut
     terminal: TerminalOut
     sucursal: SucursalOut
+    turno_abierto: bool

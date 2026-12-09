@@ -1,20 +1,29 @@
-"""Reglas de la venta. Precios y totales siempre se calculan en el servidor (CLP enteros)."""
+"""Reglas de la venta. Precios y totales se calculan en el servidor (CLP con IVA incluido)."""
 
-import secrets
 from datetime import date, datetime, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.errors import ConflictoRegla, DatoInvalido, NoEncontrado
-from app.models import DetalleVenta, EstadoPago, EstadoVenta, Pago, Producto, Usuario, Venta
+from app.models import (
+    AjustePrecio,
+    DetalleVenta,
+    DocumentoTributario,
+    EstadoEmision,
+    EstadoVenta,
+    MedioPago,
+    Pago,
+    Sucursal,
+    Usuario,
+    Venta,
+)
+from app.services import auth, turnos
+from app.services import productos as cat
 from app.services import stock as stock_svc
-from app.services import turnos
-from app.services.productos import obtener_por_sku, stock_de
 from app.tiempo import fin_dia_local, inicio_dia_local
 
-MAX_CANTIDAD = 9  # regla heredada del prototipo; ajustable
-MEDIOS_PAGO = ("tarjeta", "efectivo")
+MAX_CANTIDAD = 99
 
 
 def numero_venta(id_venta: int) -> str:
@@ -31,6 +40,7 @@ def _consulta():
             selectinload(Venta.pagos),
             selectinload(Venta.terminal),
             selectinload(Venta.usuario),
+            selectinload(Venta.documento),
         )
     )
 
@@ -43,7 +53,6 @@ def obtener(db: Session, id_venta: int) -> Venta:
 
 
 def obtener_de_cajero(db: Session, sesion, id_venta: int) -> Venta:
-    """El cajero solo accede a ventas de su propio terminal."""
     v = obtener(db, id_venta)
     if v.id_terminal != sesion.terminal.id_terminal:
         raise NoEncontrado("Venta no encontrada")
@@ -52,13 +61,7 @@ def obtener_de_cajero(db: Session, sesion, id_venta: int) -> Venta:
 
 def crear(db: Session, sesion) -> Venta:
     t = turnos.turno_vigente(db, sesion)
-    v = Venta(
-        id_sucursal=t.id_sucursal,
-        id_terminal=t.id_terminal,
-        id_turno=t.id_turno,
-        id_usuario=t.id_usuario,
-        origen="cajero",
-    )
+    v = Venta(id_sucursal=t.id_sucursal, id_terminal=t.id_terminal, id_turno=t.id_turno, id_usuario=t.id_usuario)
     db.add(v)
     db.commit()
     return obtener(db, v.id_venta)
@@ -78,50 +81,104 @@ def _recalcular(v: Venta) -> None:
     for d in v.detalles:
         d.subtotal = d.cantidad * d.precio_unitario
     v.total = sum(d.subtotal for d in v.detalles)
+    v.total_lista = sum(d.cantidad * d.precio_lista for d in v.detalles)
 
 
-def _validar_cantidad(db: Session, v: Venta, producto: Producto, cantidad: int) -> None:
-    if cantidad > MAX_CANTIDAD:
-        raise ConflictoRegla(f"Máximo {MAX_CANTIDAD} unidades por producto")
-    disponible = stock_de(db, v.id_sucursal, producto.id_producto)
-    if disponible <= 0:
-        raise ConflictoRegla(f"{producto.nombre}: agotado")
-    if cantidad > disponible:
-        raise ConflictoRegla(f"{producto.nombre}: solo quedan {disponible} unidades")
+def _advertencia_stock(db: Session, v: Venta, ps, cantidad: int) -> str | None:
+    if cantidad <= ps.stock:
+        return None
+    sucursal = db.get(Sucursal, v.id_sucursal)
+    if not sucursal.permitir_venta_sin_stock:
+        if ps.stock <= 0:
+            raise ConflictoRegla(f"{ps.producto.nombre}: sin stock en sistema")
+        raise ConflictoRegla(f"{ps.producto.nombre}: solo quedan {ps.stock} en sistema")
+    return (
+        f"{ps.producto.nombre}: el sistema registra {ps.stock} y se venden {cantidad}. "
+        "Verifique físicamente; la venta quedará con observación."
+    )
 
 
-def agregar_item(db: Session, v: Venta, id_producto: str | None, sku: str | None, cantidad: int = 1) -> Venta:
-    """Suma unidades (cada lectura del código de barras agrega una)."""
+def agregar_item(db: Session, v: Venta, id_producto=None, codigo=None, cantidad: int = 1) -> tuple[Venta, list[str]]:
+    """Suma unidades (cada lectura del lector agrega una). Usa el precio vigente de la sucursal."""
     _editable(v)
-    if bool(id_producto) == bool(sku):
-        raise DatoInvalido("Indique id_producto o sku (solo uno)")
-    producto = db.get(Producto, id_producto) if id_producto else obtener_por_sku(db, sku)
+    if bool(id_producto) == bool(codigo):
+        raise DatoInvalido("Indique id_producto o código (solo uno)")
+    producto = cat.db_get_producto(db, id_producto) if id_producto else cat.por_codigo(db, codigo)
     if not producto or not producto.activo:
         raise NoEncontrado("Producto no encontrado en el catálogo")
+    ps = cat.item_surtido(db, v.id_sucursal, producto.id_producto)
+    if not ps or not ps.visible:
+        raise NoEncontrado(f"{producto.nombre} no está habilitado en esta sucursal")
     detalle = next((d for d in v.detalles if d.id_producto == producto.id_producto), None)
     nueva = (detalle.cantidad if detalle else 0) + cantidad
-    _validar_cantidad(db, v, producto, nueva)
+    if nueva > MAX_CANTIDAD:
+        raise ConflictoRegla(f"Máximo {MAX_CANTIDAD} unidades por producto")
+    aviso = _advertencia_stock(db, v, ps, nueva)
     if detalle:
         detalle.cantidad = nueva
     else:
-        # El precio se congela al agregar el producto a la venta.
-        v.detalles.append(DetalleVenta(producto=producto, cantidad=nueva, precio_unitario=producto.precio, subtotal=0))
+        precio = ps.precio_vigente
+        v.detalles.append(
+            DetalleVenta(producto=producto, cantidad=nueva, precio_lista=precio, precio_unitario=precio, subtotal=0)
+        )
     _recalcular(v)
     db.commit()
-    return obtener(db, v.id_venta)
+    return obtener(db, v.id_venta), [aviso] if aviso else []
 
 
-def fijar_cantidad(db: Session, v: Venta, id_producto: str, cantidad: int) -> Venta:
-    _editable(v)
-    detalle = next((d for d in v.detalles if d.id_producto == id_producto), None)
-    if not detalle:
+def _detalle(v: Venta, id_producto: str) -> DetalleVenta:
+    d = next((d for d in v.detalles if d.id_producto == id_producto), None)
+    if not d:
         raise NoEncontrado("El producto no está en la venta")
+    return d
+
+
+def fijar_cantidad(db: Session, v: Venta, id_producto: str, cantidad: int) -> tuple[Venta, list[str]]:
+    _editable(v)
+    d = _detalle(v, id_producto)
+    aviso = None
     if cantidad == 0:
-        v.detalles.remove(detalle)
+        v.detalles.remove(d)
     else:
-        if cantidad > detalle.cantidad:
-            _validar_cantidad(db, v, detalle.producto, cantidad)
-        detalle.cantidad = cantidad
+        if cantidad > d.cantidad:
+            ps = cat.item_surtido(db, v.id_sucursal, id_producto)
+            aviso = _advertencia_stock(db, v, ps, cantidad)
+        d.cantidad = cantidad
+    _recalcular(v)
+    db.commit()
+    return obtener(db, v.id_venta), [aviso] if aviso else []
+
+
+def cambiar_precio(
+    db: Session, sesion, v: Venta, id_producto: str, precio: int, autorizacion: dict | None, motivo: str | None
+) -> Venta:
+    """Cambia el precio unitario de una línea (aplica a todas sus unidades).
+
+    Bajo el precio vigente de la sucursal requiere autorización de un administrador con su PIN vigente.
+    """
+    _editable(v)
+    d = _detalle(v, id_producto)
+    if precio > d.precio_lista:
+        raise DatoInvalido("El precio no puede superar el precio vigente de la sucursal")
+    autorizador: Usuario | None = None
+    if precio < d.precio_lista:
+        if not autorizacion:
+            raise ConflictoRegla("Descuento adicional: requiere autorización de un administrador (usuario y PIN)")
+        autorizador = auth.verificar_autorizacion(db, autorizacion["username"], autorizacion["pin"])
+    db.add(
+        AjustePrecio(
+            id_venta=v.id_venta,
+            id_producto=id_producto,
+            precio_anterior=d.precio_unitario,
+            precio_nuevo=precio,
+            precio_lista=d.precio_lista,
+            motivo=(motivo or "").strip() or None,
+            id_cajero=sesion.usuario.id_usuario,
+            id_autorizador=autorizador.id_usuario if autorizador else None,
+        )
+    )
+    d.precio_unitario = precio
+    d.id_autorizador = autorizador.id_usuario if autorizador else None
     _recalcular(v)
     db.commit()
     return obtener(db, v.id_venta)
@@ -135,66 +192,73 @@ def cancelar(db: Session, v: Venta) -> Venta:
     return obtener(db, v.id_venta)
 
 
-def pagar(db: Session, v: Venta, medio: str, resultado: str, clave: str | None) -> tuple[Venta, Pago]:
-    """Pago SIMULADO. Si es aprobado, valida y descuenta stock en la misma transacción."""
-    if medio not in MEDIOS_PAGO:
-        raise DatoInvalido("Medio de pago no válido")
+def pagar(db: Session, v: Venta, datos: dict) -> Venta:
+    """Registra el pago (botón PAGAR). Tarjeta: código de transacción del voucher Transbank. Efectivo: vuelto."""
+    clave = datos.get("clave_idempotencia")
     if clave:
         previo = db.scalar(select(Pago).where(Pago.clave_idempotencia == clave))
         if previo:
             if previo.id_venta != v.id_venta:
                 raise ConflictoRegla("La clave de idempotencia ya se usó en otra venta")
-            return obtener(db, v.id_venta), previo
+            return obtener(db, v.id_venta)
     _editable(v)
     if not v.detalles:
         raise ConflictoRegla("La venta no tiene productos")
-    turnos.turno_vigente_por_id(db, v.id_turno)
-
-    if resultado == "rechazado":
-        pago = Pago(
-            id_venta=v.id_venta,
-            medio=medio,
-            monto=v.total,
-            estado=EstadoPago.rechazado,
-            clave_idempotencia=clave,
-            detalle="Rechazo simulado: tarjeta rechazada por el emisor",
-        )
-        db.add(pago)
-        db.commit()
-        return obtener(db, v.id_venta), pago
-
+    turnos.turno_abierto_por_id(db, v.id_turno)
+    medio = MedioPago(datos["medio"])
+    pago = Pago(id_venta=v.id_venta, medio=medio, monto=v.total, clave_idempotencia=clave)
+    if medio == MedioPago.tarjeta:
+        codigo = (datos.get("codigo_transaccion") or "").strip()
+        if not codigo:
+            raise DatoInvalido("Ingrese el código de transacción del voucher de Transbank")
+        if db.scalar(select(Pago.id_pago).where(Pago.codigo_transaccion == codigo)):
+            raise ConflictoRegla("Ese código de transacción ya fue registrado en otra venta")
+        pago.codigo_transaccion = codigo
+        pago.tipo_tarjeta = datos.get("tipo_tarjeta")
+        pago.cuotas = datos.get("cuotas")
+    else:
+        recibido = datos.get("monto_recibido")
+        if recibido is None:
+            recibido = v.total
+        if recibido < v.total:
+            raise DatoInvalido(f"El monto recibido es menor al total ({v.total})")
+        pago.monto_recibido = recibido
+        pago.vuelto = recibido - v.total
+    sucursal = db.get(Sucursal, v.id_sucursal)
     try:
-        stock_svc.descontar_por_venta(db, v)
-        pago = Pago(
-            id_venta=v.id_venta,
-            medio=medio,
-            monto=v.total,
-            estado=EstadoPago.aprobado,
-            clave_idempotencia=clave,
-            identificador_externo=f"SIM-{secrets.token_hex(6).upper()}",
-            detalle="Pago simulado: sin conexión con Transbank",
-        )
+        sin_stock = stock_svc.descontar_por_venta(db, v, sucursal.permitir_venta_sin_stock)
+        if sin_stock:
+            nota = "Vendido sin stock suficiente en sistema: " + "; ".join(sin_stock)
+            v.observacion = f"{v.observacion}\n{nota}" if v.observacion else nota
         db.add(pago)
         v.estado = EstadoVenta.pagada
         v.medio_pago = medio
         v.fecha_pago = datetime.now(timezone.utc)
+        if datos.get("email_cliente"):
+            v.email_cliente = datos["email_cliente"]
+        if not v.documento:
+            db.add(DocumentoTributario(id_venta=v.id_venta, estado=EstadoEmision.no_solicitado))
         db.commit()
     except Exception:
         db.rollback()
         raise
-    return obtener(db, v.id_venta), pago
+    return obtener(db, v.id_venta)
 
 
 def anular(db: Session, id_venta: int, motivo: str, admin: Usuario) -> Venta:
     v = obtener(db, id_venta)
     if v.estado != EstadoVenta.pagada:
         raise ConflictoRegla("Solo se pueden anular ventas pagadas")
+    if v.documento and v.documento.estado in (EstadoEmision.emitido, EstadoEmision.folio_asignado):
+        raise ConflictoRegla("La venta tiene boleta (o folio) emitida: requiere nota de crédito (aún no implementada)")
     motivo = motivo.strip()
     try:
         stock_svc.reponer_por_anulacion(db, v, admin.id_usuario, motivo)
         v.estado = EstadoVenta.anulada
         v.motivo_anulacion = motivo
         v.id_usuario_anulacion = admin.id_usuario
+        if v.documento and v.documento.estado != EstadoEmision.emitido:
+            db.delete(v.documento)
         db.commit()
     except Exception:
         db.rollback()
@@ -202,20 +266,24 @@ def anular(db: Session, id_venta: int, motivo: str, admin: Usuario) -> Venta:
     return obtener(db, id_venta)
 
 
-def _rango(desde: date | None, hasta: date | None):
-    """Los días se interpretan en la zona de operación (America/Santiago por defecto)."""
-    ini = inicio_dia_local(desde) if desde else None
-    fin = fin_dia_local(hasta) if hasta else None
-    return ini, fin
+def revisar_observacion(db: Session, id_venta: int, nota: str) -> Venta:
+    v = obtener(db, id_venta)
+    if not v.observacion:
+        raise ConflictoRegla("La venta no tiene observaciones")
+    v.observacion_revisada = True
+    v.nota_revision = nota.strip()
+    db.commit()
+    return obtener(db, id_venta)
 
 
 def listar(
     db: Session,
-    id_sucursal: int | None = None,
-    id_turno: int | None = None,
-    estado: EstadoVenta | None = None,
+    id_sucursal=None,
+    id_turno=None,
+    estado=None,
     desde: date | None = None,
     hasta: date | None = None,
+    con_observacion: bool | None = None,
     limite: int = 500,
 ) -> list[Venta]:
     stmt = _consulta().order_by(Venta.id_venta.desc()).limit(limite)
@@ -225,44 +293,42 @@ def listar(
         stmt = stmt.where(Venta.id_turno == id_turno)
     if estado:
         stmt = stmt.where(Venta.estado == estado)
-    ini, fin = _rango(desde, hasta)
-    if ini:
-        stmt = stmt.where(Venta.fecha_hora >= ini)
-    if fin:
-        stmt = stmt.where(Venta.fecha_hora < fin)
+    if desde:
+        stmt = stmt.where(Venta.fecha_hora >= inicio_dia_local(desde))
+    if hasta:
+        stmt = stmt.where(Venta.fecha_hora < fin_dia_local(hasta))
+    if con_observacion is True:
+        stmt = stmt.where(Venta.observacion.is_not(None))
     return list(db.scalars(stmt))
 
 
-def resumen_sucursal(db: Session, id_sucursal: int) -> dict:
-    filas = db.execute(
-        select(Venta.estado, Venta.medio_pago, func.count(), func.coalesce(func.sum(Venta.total), 0))
-        .where(Venta.id_sucursal == id_sucursal)
-        .group_by(Venta.estado, Venta.medio_pago)
-    ).all()
-    por_estado = {e.value: 0 for e in EstadoVenta}
-    por_medio: dict[str, int] = {}
-    total = 0
-    for estado, medio, n, monto in filas:
-        estado = EstadoVenta(estado)
-        por_estado[estado.value] += n
-        if estado == EstadoVenta.pagada:
-            total += int(monto)
-            por_medio[medio] = por_medio.get(medio, 0) + int(monto)
-    unidades = db.scalar(
-        select(func.coalesce(func.sum(DetalleVenta.cantidad), 0))
-        .join(Venta)
-        .where(Venta.id_sucursal == id_sucursal, Venta.estado == EstadoVenta.pagada)
-    )
+def contar(db: Session, **filtros) -> int:
+    stmt = select(func.count()).select_from(Venta)
+    for k, v in filtros.items():
+        stmt = stmt.where(getattr(Venta, k) == v)
+    return db.scalar(stmt)
+
+
+def documento_a_dict(doc: DocumentoTributario | None) -> dict | None:
+    if not doc:
+        return None
     return {
-        "id_sucursal": id_sucursal,
-        "ventas_por_estado": por_estado,
-        "total_vendido": total,
-        "total_por_medio": por_medio,
-        "unidades_vendidas": int(unidades),
+        "estado": doc.estado,
+        "tipo": doc.tipo,
+        "folio": doc.folio,
+        "simulado": doc.simulado,
+        "url_pdf": doc.url_pdf,
+        "ted": doc.ted,
+        "neto": doc.neto,
+        "iva": doc.iva,
+        "intentos": doc.intentos,
+        "ultimo_error": doc.ultimo_error,
+        "fecha_emision": doc.fecha_emision,
+        "emitido": doc.emitido,
     }
 
 
-def venta_a_dict(v: Venta) -> dict:
+def venta_a_dict(v: Venta, advertencias: list[str] | None = None) -> dict:
     ultimo = v.pagos[-1] if v.pagos else None
     return {
         "id_venta": v.id_venta,
@@ -274,29 +340,43 @@ def venta_a_dict(v: Venta) -> dict:
         "id_turno": v.id_turno,
         "id_usuario": v.id_usuario,
         "cajero": v.usuario.nombre if v.usuario else None,
-        "origen": v.origen,
         "estado": v.estado,
         "total": v.total,
+        "total_lista": v.total_lista,
+        "descuento": v.total_lista - v.total,
         "cantidad_items": sum(d.cantidad for d in v.detalles),
         "medio_pago": v.medio_pago,
         "fecha_pago": v.fecha_pago,
+        "email_cliente": v.email_cliente,
+        "observacion": v.observacion,
+        "observacion_revisada": v.observacion_revisada,
+        "nota_revision": v.nota_revision,
         "motivo_anulacion": v.motivo_anulacion,
-        "ultimo_pago": None
+        "pago": None
         if not ultimo
         else {
-            "estado": ultimo.estado,
             "medio": ultimo.medio,
             "monto": ultimo.monto,
-            "identificador_externo": ultimo.identificador_externo,
-            "detalle": ultimo.detalle,
+            "codigo_transaccion": ultimo.codigo_transaccion,
+            "tipo_tarjeta": ultimo.tipo_tarjeta,
+            "cuotas": ultimo.cuotas,
+            "monto_recibido": ultimo.monto_recibido,
+            "vuelto": ultimo.vuelto,
         },
+        "documento": documento_a_dict(v.documento),
+        "advertencias": advertencias or [],
         "detalles": [
             {
                 "id_producto": d.id_producto,
+                "sku": d.producto.sku,
                 "nombre": d.producto.nombre,
                 "cantidad": d.cantidad,
+                "precio_lista": d.precio_lista,
                 "precio_unitario": d.precio_unitario,
+                "descuento_unitario": d.precio_lista - d.precio_unitario,
                 "subtotal": d.subtotal,
+                "sin_stock_sistema": d.sin_stock_sistema,
+                "autorizado": d.id_autorizador is not None,
             }
             for d in v.detalles
         ],

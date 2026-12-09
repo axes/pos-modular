@@ -1,8 +1,16 @@
 from fastapi import APIRouter
 
-from app.deps import DB
-from app.schemas.organizacion import LoginAdminIn, LoginCajeroIn, TerminalPublico, TokenAdminOut, TokenCajeroOut
-from app.services import auth, sucursales
+from app.deps import DB, CajeroBase
+from app.schemas.organizacion import (
+    CajaSeleccionadaOut,
+    LoginAdminIn,
+    LoginCajeroIn,
+    OpcionesCajaOut,
+    SeleccionarCajaIn,
+    TokenAdminOut,
+    TokenCajeroOut,
+)
+from app.services import auth
 
 router = APIRouter(prefix="/api/v1", tags=["autenticación"])
 
@@ -12,24 +20,18 @@ def login_admin(datos: LoginAdminIn, db: DB):
     return auth.login_admin(db, datos.username, datos.password)
 
 
-@router.post("/auth/caja/login", response_model=TokenCajeroOut, summary="Login de cajero con PIN en un terminal")
+@router.post("/auth/caja/login", response_model=TokenCajeroOut, summary="Paso 1 del cajero: usuario + PIN")
 def login_cajero(datos: LoginCajeroIn, db: DB):
-    return auth.login_cajero(db, datos.username, datos.pin, datos.id_terminal)
+    return auth.login_cajero(db, datos.username, datos.pin)
 
 
-@router.get(
-    "/terminales",
-    response_model=list[TerminalPublico],
-    summary="Terminales activos (para configurar cada PC como Caja 1, Caja 2…)",
+@router.get("/caja/opciones", response_model=OpcionesCajaOut, summary="Paso 2: sucursales activas y sus cajas")
+def opciones(usuario: CajeroBase, db: DB):
+    return auth.opciones_caja(db, usuario)
+
+
+@router.post(
+    "/caja/seleccionar", response_model=CajaSeleccionadaOut, summary="Paso 3: elegir caja (entrega token de la caja)"
 )
-def terminales(db: DB):
-    return [
-        {
-            "id_terminal": t.id_terminal,
-            "nombre": t.nombre,
-            "tipo": t.tipo,
-            "id_sucursal": t.id_sucursal,
-            "sucursal": t.sucursal.nombre,
-        }
-        for t in sucursales.listar_terminales(db, solo_activos=True)
-    ]
+def seleccionar(datos: SeleccionarCajaIn, usuario: CajeroBase, db: DB):
+    return auth.seleccionar_caja(db, usuario, datos.id_terminal)

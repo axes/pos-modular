@@ -4,7 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.errors import ConflictoRegla, NoEncontrado
-from app.models import EstadoTurno, EstadoVenta, Turno, Venta
+from app.models import EstadoTurno, EstadoVenta, MedioPago, Turno, Venta
 
 
 def abierto_del_terminal(db: Session, id_terminal: int) -> Turno | None:
@@ -15,11 +15,16 @@ def abierto_del_usuario(db: Session, id_usuario: int) -> Turno | None:
     return db.scalar(select(Turno).where(Turno.id_usuario == id_usuario, Turno.estado == EstadoTurno.abierto))
 
 
-def abrir(db: Session, sesion, monto_inicial: int) -> Turno:
-    otro = abierto_del_terminal(db, sesion.terminal.id_terminal)
-    if otro:
-        quien = "usted" if otro.id_usuario == sesion.usuario.id_usuario else otro.usuario.nombre
-        raise ConflictoRegla(f"El terminal ya tiene un turno abierto ({quien})")
+def abrir(db: Session, sesion, monto_inicial: int | None) -> Turno:
+    """Abre (o retoma) el turno del cajero en su caja. El monto inicial es opcional."""
+    actual = abierto_del_terminal(db, sesion.terminal.id_terminal)
+    if actual and actual.id_usuario == sesion.usuario.id_usuario:
+        if monto_inicial is not None and actual.monto_inicial is None:
+            actual.monto_inicial = monto_inicial
+            db.commit()
+        return actual
+    if actual:
+        raise ConflictoRegla(f"La caja está en uso por {actual.usuario.nombre}")
     propio = abierto_del_usuario(db, sesion.usuario.id_usuario)
     if propio:
         raise ConflictoRegla(f"Ya tiene un turno abierto en {propio.terminal.nombre}; ciérrelo antes")
@@ -35,10 +40,16 @@ def abrir(db: Session, sesion, monto_inicial: int) -> Turno:
 
 
 def turno_vigente(db: Session, sesion) -> Turno:
-    """Turno abierto del cajero en su terminal; requerido para vender."""
     t = abierto_del_terminal(db, sesion.terminal.id_terminal)
     if not t or t.id_usuario != sesion.usuario.id_usuario:
-        raise ConflictoRegla("Debe abrir un turno en este terminal para vender")
+        raise ConflictoRegla("Debe iniciar la caja (abrir turno) para vender")
+    return t
+
+
+def turno_abierto_por_id(db: Session, id_turno: int | None) -> Turno:
+    t = db.get(Turno, id_turno) if id_turno else None
+    if not t or t.estado != EstadoTurno.abierto:
+        raise ConflictoRegla("El turno de esta venta está cerrado")
     return t
 
 
@@ -56,8 +67,12 @@ def resumen(db: Session, turno: Turno) -> dict:
         por_estado[estado.value] += n
         if estado == EstadoVenta.pagada:
             total_vendido += int(total)
-            por_medio[medio] = por_medio.get(medio, 0) + int(total)
-    esperado = turno.monto_inicial + por_medio.get("efectivo", 0)
+            clave = MedioPago(medio).value
+            por_medio[clave] = por_medio.get(clave, 0) + int(total)
+    esperado = None if turno.monto_inicial is None else turno.monto_inicial + por_medio.get("efectivo", 0)
+    diferencia = None
+    if turno.monto_contado is not None:
+        diferencia = turno.monto_contado - (esperado if esperado is not None else por_medio.get("efectivo", 0))
     return {
         "id_turno": turno.id_turno,
         "id_sucursal": turno.id_sucursal,
@@ -74,7 +89,7 @@ def resumen(db: Session, turno: Turno) -> dict:
         "total_por_medio": por_medio,
         "efectivo_esperado": esperado,
         "monto_contado": turno.monto_contado,
-        "diferencia": None if turno.monto_contado is None else turno.monto_contado - esperado,
+        "diferencia": diferencia,
     }
 
 
@@ -84,7 +99,7 @@ def cerrar(db: Session, sesion, monto_contado: int | None) -> dict:
         select(func.count()).select_from(Venta).where(Venta.id_turno == t.id_turno, Venta.estado == EstadoVenta.abierta)
     )
     if en_curso:
-        raise ConflictoRegla(f"No se puede cerrar el turno: hay {en_curso} venta(s) en curso. Cobre o cancele.")
+        raise ConflictoRegla(f"No se puede cerrar: hay {en_curso} venta(s) en curso. Cobre o cancele.")
     t.estado = EstadoTurno.cerrado
     t.cierre = datetime.now(timezone.utc)
     t.monto_contado = monto_contado
@@ -112,10 +127,3 @@ def listar(db: Session, id_sucursal: int | None = None, estado: EstadoTurno | No
     if estado:
         stmt = stmt.where(Turno.estado == estado)
     return list(db.scalars(stmt))
-
-
-def turno_vigente_por_id(db: Session, id_turno: int | None) -> Turno:
-    t = db.get(Turno, id_turno) if id_turno else None
-    if not t or t.estado != EstadoTurno.abierto:
-        raise ConflictoRegla("El turno de esta venta está cerrado")
-    return t

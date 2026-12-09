@@ -1,8 +1,10 @@
+"""Consultas de catálogo: maestro global y surtido por sucursal (precio y stock vigentes)."""
+
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.config import settings
-from app.models import Categoria, Producto, StockSucursal
+from app.models import Categoria, Producto, ProductoSucursal
 
 
 def disponibilidad(stock: int) -> str:
@@ -13,66 +15,104 @@ def disponibilidad(stock: int) -> str:
     return "disponible"
 
 
-def listar_categorias(db: Session) -> list[Categoria]:
-    return list(db.scalars(select(Categoria).order_by(Categoria.orden)))
+def imagen_url(p: Producto) -> str | None:
+    return f"/media/{p.imagen_archivo}" if p.imagen_archivo else None
+
+
+def listar_categorias(db: Session, solo_activas: bool = True) -> list[Categoria]:
+    stmt = select(Categoria).order_by(Categoria.orden, Categoria.nombre)
+    if solo_activas:
+        stmt = stmt.where(Categoria.activa.is_(True))
+    return list(db.scalars(stmt))
 
 
 def _filtrar(stmt, q: str | None, categoria: str | None):
     if q and q.strip():
         patron = f"%{q.strip().lower()}%"
-        stmt = stmt.where(or_(func.lower(Producto.nombre).like(patron), func.lower(Producto.sku).like(patron)))
+        stmt = stmt.where(
+            or_(
+                func.lower(Producto.nombre).like(patron),
+                func.lower(Producto.sku).like(patron),
+                func.lower(Producto.codigo_barras).like(patron),
+            )
+        )
     if categoria:
         stmt = stmt.where(Producto.id_categoria == categoria)
     return stmt
 
 
-def buscar_productos(db: Session, q: str | None = None, categoria: str | None = None) -> list[Producto]:
-    stmt = _filtrar(select(Producto).where(Producto.activo.is_(True)), q, categoria)
-    return list(db.scalars(stmt.order_by(Producto.id_producto)))
+def buscar_productos(db: Session, q=None, categoria=None, incluir_inactivos: bool = False) -> list[Producto]:
+    stmt = select(Producto)
+    if not incluir_inactivos:
+        stmt = stmt.where(Producto.activo.is_(True))
+    return list(db.scalars(_filtrar(stmt, q, categoria).order_by(Producto.nombre)))
 
 
-def catalogo_sucursal(
-    db: Session, id_sucursal: int, q: str | None = None, categoria: str | None = None, solo_vendibles: bool = False
-) -> list[dict]:
-    """Productos activos con el stock y la disponibilidad de una sucursal."""
-    stock = func.coalesce(StockSucursal.cantidad, 0)
-    stmt = (
-        select(Producto, stock)
-        .outerjoin(
-            StockSucursal,
-            (StockSucursal.id_producto == Producto.id_producto) & (StockSucursal.id_sucursal == id_sucursal),
-        )
-        .where(Producto.activo.is_(True))
+def por_codigo(db: Session, codigo: str) -> Producto | None:
+    """Lector de código: busca primero por código de barras y luego por SKU (sin distinguir mayúsculas)."""
+    c = codigo.strip().lower()
+    return db.scalar(select(Producto).where(func.lower(Producto.codigo_barras) == c)) or db.scalar(
+        select(Producto).where(func.lower(Producto.sku) == c)
     )
-    stmt = _filtrar(stmt, q, categoria)
-    if solo_vendibles:
-        stmt = stmt.where(stock > 0)
-    filas = db.execute(stmt.order_by(Producto.id_producto)).all()
-    return [producto_con_stock(p, s) for p, s in filas]
 
 
-def producto_con_stock(p: Producto, stock: int) -> dict:
+def surtido(
+    db: Session,
+    id_sucursal: int,
+    q=None,
+    categoria=None,
+    solo_visibles: bool = True,
+    solo_con_stock: bool = False,
+) -> list[ProductoSucursal]:
+    stmt = (
+        select(ProductoSucursal)
+        .join(Producto)
+        .options(selectinload(ProductoSucursal.producto))
+        .where(ProductoSucursal.id_sucursal == id_sucursal)
+    )
+    if solo_visibles:
+        stmt = stmt.where(ProductoSucursal.visible.is_(True), Producto.activo.is_(True))
+    if solo_con_stock:
+        stmt = stmt.where(ProductoSucursal.stock > 0)
+    return list(db.scalars(_filtrar(stmt, q, categoria).order_by(Producto.nombre)))
+
+
+def item_surtido(db: Session, id_sucursal: int, id_producto: str) -> ProductoSucursal | None:
+    return db.get(ProductoSucursal, (id_sucursal, id_producto))
+
+
+def ps_a_dict(ps: ProductoSucursal) -> dict:
+    p = ps.producto
     return {
         "id_producto": p.id_producto,
         "sku": p.sku,
+        "codigo_barras": p.codigo_barras,
+        "nombre": p.nombre,
+        "id_categoria": p.id_categoria,
+        "imagen_ref": p.imagen_ref,
+        "imagen_url": imagen_url(p),
+        "stock": ps.stock,
+        "disponibilidad": disponibilidad(ps.stock),
+        "precio_normal": ps.precio_lista,
+        "precio_evento": ps.precio_evento,
+        "precio": ps.precio_vigente,
+        "visible": ps.visible,
+    }
+
+
+def producto_a_dict(p: Producto) -> dict:
+    return {
+        "id_producto": p.id_producto,
+        "sku": p.sku,
+        "codigo_barras": p.codigo_barras,
         "nombre": p.nombre,
         "id_categoria": p.id_categoria,
         "precio": p.precio,
         "imagen_ref": p.imagen_ref,
-        "stock": int(stock),
-        "disponibilidad": disponibilidad(int(stock)),
+        "imagen_url": imagen_url(p),
+        "activo": p.activo,
     }
 
 
-def obtener_producto(db: Session, id_producto: str) -> Producto | None:
+def db_get_producto(db: Session, id_producto: str) -> Producto | None:
     return db.get(Producto, id_producto)
-
-
-def obtener_por_sku(db: Session, sku: str) -> Producto | None:
-    """Usado por el lector de código de barras: coincidencia exacta, sin distinguir mayúsculas."""
-    return db.scalar(select(Producto).where(func.lower(Producto.sku) == sku.strip().lower()))
-
-
-def stock_de(db: Session, id_sucursal: int, id_producto: str) -> int:
-    fila = db.get(StockSucursal, (id_sucursal, id_producto))
-    return fila.cantidad if fila else 0

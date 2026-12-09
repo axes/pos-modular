@@ -10,8 +10,10 @@ from app import models  # noqa: F401  (registra las tablas)
 from app.config import settings
 from app.db import Base, SessionLocal, engine
 from app.errors import ErrorDominio
-from app.routers import admin, auth, caja, health, productos
+from app.routers import admin_catalogo, admin_org, admin_ventas, auth, caja, estado, health, productos
 from app.seed import seed
+from app.services.catalogo import media_dir
+from app.worker import cola
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
@@ -24,12 +26,14 @@ async def lifespan(_: FastAPI):
     if settings.seed_on_startup:
         with SessionLocal() as db:
             seed(db)
+    cola.iniciar()
     yield
+    cola.detener()
 
 
 app = FastAPI(
     title=settings.app_name,
-    version="0.3.0",
+    version="0.4.0",
     description="Backend del MVP de POS Modular (PEP801). Integraciones externas simuladas.",
     lifespan=lifespan,
 )
@@ -50,7 +54,11 @@ app.include_router(health.router)
 app.include_router(productos.router)
 app.include_router(auth.router)
 app.include_router(caja.router)
-app.include_router(admin.router)
+app.include_router(estado.router)
+app.include_router(admin_org.router)
+app.include_router(admin_catalogo.router)
+app.include_router(admin_ventas.router)
+app.mount("/media", StaticFiles(directory=media_dir()), name="media")
 
 
 def resolver_frontend(ruta: str) -> Path | None:
