@@ -4,7 +4,7 @@ Montos en pesos chilenos (CLP) como enteros. Fechas en UTC.
 """
 
 import enum
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import CheckConstraint, DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -13,48 +13,48 @@ from app.db import Base
 
 
 def ahora() -> datetime:
-    return datetime.now(UTC)
+    return datetime.now(timezone.utc)
 
 
-class Disponibilidad(enum.StrEnum):
+class Disponibilidad(str, enum.Enum):
     disponible = "disponible"
     pocas = "pocas"
     agotado = "agotado"
 
 
-class Perfil(enum.StrEnum):
+class Perfil(str, enum.Enum):
     cajero = "cajero"
     administrador = "administrador"
     totem = "totem"
 
 
-class EstadoCaja(enum.StrEnum):
+class EstadoCaja(str, enum.Enum):
     abierta = "abierta"
     cerrada = "cerrada"
 
 
-class EstadoVenta(enum.StrEnum):
+class EstadoVenta(str, enum.Enum):
     abierta = "abierta"  # carro en construcción
     pendiente_pago = "pendiente_pago"
     pagada = "pagada"
     cancelada = "cancelada"
 
 
-class EstadoPago(enum.StrEnum):
+class EstadoPago(str, enum.Enum):
     pendiente = "pendiente"
     aprobado = "aprobado"
     rechazado = "rechazado"
     error = "error"
 
 
-class EstadoEmision(enum.StrEnum):
+class EstadoEmision(str, enum.Enum):
     pendiente = "pendiente"
     emitido = "emitido"
     rechazado = "rechazado"
     error = "error"
 
 
-class EstadoSync(enum.StrEnum):
+class EstadoSync(str, enum.Enum):
     pendiente = "pendiente"
     enviado = "enviado"
     rechazado = "rechazado"

@@ -4,7 +4,7 @@ Backend del MVP de POS Modular. Proyecto académico PEP801 (AIEP).
 Integraciones externas (Transbank, Blueline, ERP) **simuladas** en esta etapa.
 
 ## Requisitos
-Python 3.11 o superior (`python3 --version`).
+Python 3.10 o superior (`python3 --version`).
 
 ## Ejecutar en local
 

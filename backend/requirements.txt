@@ -1,4 +1,4 @@
-# Python 3.11 o superior
+# Python 3.10 o superior
 fastapi>=0.115
 uvicorn[standard]>=0.30
 SQLAlchemy>=2.0.30
