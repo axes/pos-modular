@@ -4,6 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, status
 
+from app.config import settings
 from app.deps import DB, Cajero
 from app.schemas.organizacion import SucursalOut, TerminalOut, UsuarioOut
 from app.schemas.producto import ItemSurtidoOut
@@ -23,6 +24,20 @@ from app.services import documentos, turnos, ventas
 from app.services import productos as cat
 
 router = APIRouter(prefix="/api/v1/caja", tags=["caja (cajero)"])
+
+
+@router.get("/emisor", summary="Datos públicos del emisor para imprimir la boleta")
+def emisor(_: Cajero):
+    s = settings
+    return {
+        "rut": s.dte_rut_emisor,
+        "razon_social": s.dte_razon_social,
+        "giro": s.dte_giro,
+        "direccion": s.dte_direccion,
+        "comuna": s.dte_comuna,
+        "ciudad": s.dte_ciudad,
+        "tipo_dte": s.dte_tipo,
+    }
 
 
 @router.get("/sesion", summary="Cajero, caja, sucursal y turno")

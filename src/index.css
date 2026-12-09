@@ -26,3 +26,16 @@ button { cursor: pointer; touch-action: manipulation; }
 button:disabled { cursor: not-allowed; }
 *:focus-visible { outline: 3px solid var(--color-navy-300); outline-offset: 2px; }
 .scroll-thin { scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; }
+
+/* Boleta térmica 80 mm: solo se imprime el ticket */
+.ticket-print { display: none; }
+@media print {
+  @page { size: 80mm auto; margin: 3mm; }
+  body * { visibility: hidden; }
+  .ticket-print, .ticket-print * { visibility: visible; }
+  .ticket-print {
+    display: block; position: absolute; left: 0; top: 0; width: 72mm;
+    font: 12px/1.35 "Courier New", monospace; color: #000;
+  }
+  .ticket-print hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
+}

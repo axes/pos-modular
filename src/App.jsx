@@ -1,30 +1,32 @@
-import { useState } from 'react'
-import LoginScreen from './screens/LoginScreen'
-import CashierScreen from './screens/cashier/CashierScreen'
-import KioskScreen from './screens/kiosk/KioskScreen'
-import AdminScreen from './screens/admin/AdminScreen'
-import { SEED_SALES, FIRST_OP_NUMBER } from './data/operations'
+import { useEffect, useState } from 'react'
+import DemoApp from './DemoApp'
+import CajaApp from './pos/caja/CajaApp'
+import AdminApp from './pos/admin/AdminApp'
+import { Spinner } from './pos/ui'
 
-// Atajos para capturas de evidencia: /?view=cashier-cart, cashier-payment, cashier-result,
-// kiosk, kiosk-catalog, kiosk-cart, admin ...
-const view = new URLSearchParams(window.location.search).get('view') || 'login'
-const modeFromView = (v) => (v.startsWith('cashier') ? 'cashier' : v.startsWith('kiosk') ? 'kiosk' : v === 'admin' ? 'admin' : 'login')
+// Si hay backend (servidor POS) se usa la aplicación real; si no (p. ej. Vercel), el prototipo de demostración.
+async function hayBackend() {
+  if (new URLSearchParams(window.location.search).has('demo')) return false
+  try {
+    const ctrl = new AbortController()
+    const t = setTimeout(() => ctrl.abort(), 3000)
+    const r = await fetch('/health', { signal: ctrl.signal, headers: { Accept: 'application/json' } })
+    clearTimeout(t)
+    if (!r.ok) return false
+    const d = await r.json()
+    return d?.estado === 'ok'
+  } catch {
+    return false
+  }
+}
 
 export default function App() {
-  const [mode, setMode] = useState(modeFromView(view))
-  const [preset, setPreset] = useState(view)
-  const [sales, setSales] = useState(SEED_SALES)
+  const [modo, setModo] = useState('cargando')
+  useEffect(() => {
+    hayBackend().then((ok) => setModo(ok ? 'real' : 'demo'))
+  }, [])
 
-  // Las ventas simuladas viven solo en memoria y alimentan el panel administrativo.
-  const addSale = (s) => setSales((prev) => [s, ...prev])
-  const nextOpNumber = FIRST_OP_NUMBER + (sales.length - SEED_SALES.length)
-
-  const go = (m) => { setPreset(m); setMode(m) }
-  const nav = { mode, onMode: go, onExit: () => go('login') }
-  const key = `${mode}:${preset}`
-
-  if (mode === 'cashier') return <CashierScreen key={key} nav={nav} preset={preset} nextOpNumber={nextOpNumber} onSale={addSale} />
-  if (mode === 'kiosk') return <KioskScreen key={key} nav={nav} preset={preset} nextOpNumber={nextOpNumber} onSale={addSale} />
-  if (mode === 'admin') return <AdminScreen key={key} nav={nav} sales={sales} />
-  return <LoginScreen onSelect={go} />
+  if (modo === 'cargando') return <div className="grid h-full place-items-center"><Spinner /></div>
+  if (modo === 'demo') return <DemoApp />
+  return window.location.pathname.startsWith('/admin') ? <AdminApp /> : <CajaApp />
 }

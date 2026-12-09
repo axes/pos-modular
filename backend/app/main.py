@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import models  # noqa: F401  (registra las tablas)
 from app.config import settings
@@ -68,9 +69,21 @@ def resolver_frontend(ruta: str) -> Path | None:
     return d if (d / "index.html").is_file() else None
 
 
+class SPAStaticFiles(StaticFiles):
+    """Archivos estáticos con respaldo a index.html para rutas de la interfaz (p. ej. /admin)."""
+
+    async def get_response(self, path: str, scope):
+        try:
+            return await super().get_response(path, scope)
+        except StarletteHTTPException as exc:
+            if exc.status_code != 404 or path.startswith(("api/", "media/")) or "." in path.rsplit("/", 1)[-1]:
+                raise
+            return await super().get_response("index.html", scope)
+
+
 def montar_frontend(aplicacion: FastAPI, directorio: Path) -> None:
     """Publica la interfaz compilada en "/". Se monta al final: las rutas /api, /docs y /health tienen prioridad."""
-    aplicacion.mount("/", StaticFiles(directory=directorio, html=True), name="frontend")
+    aplicacion.mount("/", SPAStaticFiles(directory=directorio, html=True), name="frontend")
 
 
 # El mismo servidor publica la interfaz: cada terminal de la red abre http://IP-DEL-SERVIDOR:8000

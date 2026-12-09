@@ -1,18 +1,36 @@
-# POS Modular — Prototipo visual navegable
+# POS Modular
 
-> **Prototipo académico — Sin operaciones reales.**
-> Evidencia de diseño para el Entregable II (PEP801, AIEP). No es un sistema POS funcional.
+**Ventas simples, gestión inteligente.** Sistema de punto de venta para eventos y tiendas
+(proyecto de especialidad PEP801, AIEP), con caso de referencia en Devir Chile.
 
-**POS Modular** · *Ventas simples, gestión inteligente*
+La misma interfaz funciona de dos maneras:
 
-Frontend de demostración de alta fidelidad: sin backend, sin base de datos, sin autenticación real,
-sin APIs externas y sin persistencia. Todos los datos son ficticios y viven en memoria del navegador.
+| Modo | Cuándo | Qué muestra |
+|---|---|---|
+| **Operación (MVP)** | Hay servidor POS (backend) | Caja en `/` y administración en `/admin`, con datos reales |
+| **Demostración** | No hay backend (p. ej. Vercel) o se abre con `?demo` | Prototipo navegable con datos ficticios |
+
+## Ejecutar el MVP en local
+
+```bash
+npm install && npm run build            # interfaz
+cd backend
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+python -m app                           # http://localhost:8000  (caja)  ·  /admin  ·  /docs (API)
+```
+
+Credenciales de demostración: administrador `admin` / `admin1234`; cajeros `cajero1` (PIN `1234`) y
+`cajero2` (PIN `5678`). Antes de autorizar descuentos, el administrador define su PIN de autorización en `/admin`.
+
+Para desarrollar la interfaz con recarga automática: backend con `uvicorn app.main:app --reload` y, en la raíz,
+`npm run dev` (http://localhost:5173; `/api` se redirige al backend).
 
 ## Estructura del repositorio y despliegues
 
 | Carpeta | Contenido | Despliegue |
 |---|---|---|
-| raíz (`src/`, `index.html`) | Frontend React + Vite | Vercel: demostración con datos ficticios |
+| raíz (`src/`) | Interfaz React + Vite: `src/pos/caja`, `src/pos/admin` y el prototipo de demostración | Vercel (modo demostración) y servidor POS |
 | [`backend/`](backend/README.md) | API FastAPI + base de datos | PC servidor en la red local, que además publica el frontend |
 | [`docs/`](docs/) | [Despliegue en red local](docs/DESPLIEGUE.md) y [registro de decisiones](docs/DECISIONES.md) | — |
 
