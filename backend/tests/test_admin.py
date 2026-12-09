@@ -306,3 +306,19 @@ def test_anular_requiere_motivo(client, admin_h, caja_h):
 def test_admin_lista_turnos(client, admin_h, caja_h):
     turnos = client.get("/api/v1/admin/turnos", params={"estado": "abierto"}, headers=admin_h).json()
     assert len(turnos) == 1 and turnos[0]["cajero"] == "Cajero Demo 1" and turnos[0]["monto_inicial"] == 20000
+
+
+def test_filtro_por_dia_usa_hora_de_chile(client, admin_h, caja_h, db_session):
+    """Una venta a las 23:30 del 8-dic en Santiago (02:30 UTC del 9-dic) pertenece al 8-dic."""
+    from datetime import datetime, timezone
+
+    from app.models import Venta
+
+    v = _venta_pagada(client, caja_h)
+    with db_session() as s:
+        s.get(Venta, v["id_venta"]).fecha_hora = datetime(2026, 12, 9, 2, 30, tzinfo=timezone.utc)
+        s.commit()
+    dia8 = client.get("/api/v1/admin/ventas", params={"desde": "2026-12-08", "hasta": "2026-12-08"}, headers=admin_h)
+    dia9 = client.get("/api/v1/admin/ventas", params={"desde": "2026-12-09", "hasta": "2026-12-09"}, headers=admin_h)
+    assert [x["id_venta"] for x in dia8.json()] == [v["id_venta"]] and dia9.json() == []
+    assert dia8.json()[0]["fecha_hora"].startswith("2026-12-08T23:30")

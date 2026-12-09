@@ -1,9 +1,8 @@
-from datetime import datetime
-
 from pydantic import BaseModel, Field
 
 from app.models import EstadoPago, EstadoTurno, EstadoVenta
 from app.services.ventas import MAX_CANTIDAD
+from app.tiempo import FechaHora
 
 
 class AbrirTurnoIn(BaseModel):
@@ -21,8 +20,8 @@ class TurnoOut(BaseModel):
     terminal: str
     id_usuario: int
     cajero: str
-    apertura: datetime
-    cierre: datetime | None
+    apertura: FechaHora
+    cierre: FechaHora | None
     estado: EstadoTurno
     monto_inicial: int
     ventas_por_estado: dict[str, int]
@@ -76,7 +75,7 @@ class PagoOut(BaseModel):
 class VentaOut(BaseModel):
     id_venta: int
     numero: str
-    fecha_hora: datetime
+    fecha_hora: FechaHora
     id_sucursal: int
     id_terminal: int
     terminal: str
@@ -88,7 +87,7 @@ class VentaOut(BaseModel):
     total: int
     cantidad_items: int
     medio_pago: str | None
-    fecha_pago: datetime | None
+    fecha_pago: FechaHora | None
     motivo_anulacion: str | None
     ultimo_pago: PagoOut | None
     detalles: list[DetalleOut]

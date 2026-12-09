@@ -1,7 +1,7 @@
 """Reglas de la venta. Precios y totales siempre se calculan en el servidor (CLP enteros)."""
 
 import secrets
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
@@ -11,6 +11,7 @@ from app.models import DetalleVenta, EstadoPago, EstadoVenta, Pago, Producto, Us
 from app.services import stock as stock_svc
 from app.services import turnos
 from app.services.productos import obtener_por_sku, stock_de
+from app.tiempo import fin_dia_local, inicio_dia_local
 
 MAX_CANTIDAD = 9  # regla heredada del prototipo; ajustable
 MEDIOS_PAGO = ("tarjeta", "efectivo")
@@ -202,8 +203,9 @@ def anular(db: Session, id_venta: int, motivo: str, admin: Usuario) -> Venta:
 
 
 def _rango(desde: date | None, hasta: date | None):
-    ini = datetime.combine(desde, time.min, tzinfo=timezone.utc) if desde else None
-    fin = datetime.combine(hasta + timedelta(days=1), time.min, tzinfo=timezone.utc) if hasta else None
+    """Los días se interpretan en la zona de operación (America/Santiago por defecto)."""
+    ini = inicio_dia_local(desde) if desde else None
+    fin = fin_dia_local(hasta) if hasta else None
     return ini, fin
 
 

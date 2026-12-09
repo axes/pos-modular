@@ -20,7 +20,7 @@ def sesion(s: Cajero, db: DB):
         "usuario": UsuarioOut.model_validate(s.usuario),
         "terminal": TerminalOut.model_validate(s.terminal),
         "sucursal": SucursalOut.model_validate(s.sucursal),
-        "turno": turnos.resumen(db, t) if t and t.id_usuario == s.usuario.id_usuario else None,
+        "turno": TurnoOut.model_validate(turnos.resumen(db, t)) if t and t.id_usuario == s.usuario.id_usuario else None,
     }
 
 

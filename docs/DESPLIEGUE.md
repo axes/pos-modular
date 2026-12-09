@@ -86,6 +86,7 @@ Para actualizar: `git pull`, `npm run build` y reiniciar `python -m app`.
 | `POS_PORT` | `8000` | Puerto |
 | `POS_DATABASE_URL` | `sqlite:///./pos.db` | Base de datos; PostgreSQL si se necesita más carga |
 | `POS_FRONTEND_DIST` | `../dist` | Carpeta de la interfaz compilada |
+| `POS_ZONA_HORARIA` | `America/Santiago` | Zona en que se muestran fechas y se interpretan los filtros por día |
 | `POS_SEED_ON_STARTUP` | `true` | Datos de demostración; **`false` en producción** |
 | `POS_ADMIN_PASSWORD` | `admin1234` | Contraseña del admin demo creado por la semilla |
 | `POS_JWT_SECRET` | (vacío) | Clave de los tokens; si está vacía se genera y se guarda en `backend/.jwt_secret` |

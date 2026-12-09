@@ -37,6 +37,7 @@ def test_no_vende_sin_turno(client):
 def test_sesion_con_turno(client, caja_h):
     t = client.get("/api/v1/caja/sesion", headers=caja_h).json()["turno"]
     assert t["estado"] == "abierto" and t["monto_inicial"] == 20000
+    assert t["apertura"][-6:] in ("-03:00", "-04:00")
 
 
 def test_un_turno_por_terminal(client, caja_h):
@@ -226,10 +227,19 @@ def test_ventas_del_turno(client, caja_h):
     assert len(client.get("/api/v1/caja/ventas", headers=caja_h).json()) == 2
 
 
-def test_fechas_en_utc_con_zona(client, caja_h):
+def test_fechas_en_hora_de_chile(client, caja_h):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
     v = nueva_venta(client, caja_h)
     add(client, caja_h, v, id_producto="P01")
     r = pagar(client, caja_h, v).json()
     leida = client.get(f"/api/v1/caja/ventas/{v['id_venta']}", headers=caja_h).json()
+    esperado = datetime.now(ZoneInfo("America/Santiago")).isoformat()[-6:]  # -03:00 en verano, -04:00 en invierno
     for f in (r["fecha_hora"], r["fecha_pago"], leida["fecha_hora"]):
-        assert f.endswith("Z") or f.endswith("+00:00")
+        assert f.endswith(esperado), f
+
+
+def test_health_informa_zona(client):
+    h = client.get("/health").json()
+    assert h["zona_horaria"] == "America/Santiago" and h["hora_local"][-6:] in ("-03:00", "-04:00")

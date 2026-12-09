@@ -79,3 +79,7 @@ Sirve como insumo para actualizar los entregables de PEP801.
 ## D-016 · 2026-12-08 · Pago simulado en el servidor y anulación con motivo
 - **Decisión:** el pago se registra en el servidor con resultado simulado (aprobado o rechazado), identificador `SIM-…` y clave de idempotencia para no cobrar dos veces. Un administrador puede anular una venta pagada indicando motivo; el stock se repone con un movimiento de anulación.
 - **Motivo:** completar el flujo del MVP (Semana 5) sin depender de Transbank, manteniendo trazabilidad.
+
+## D-017 · 2026-12-08 · Hora de Chile configurable
+- **Decisión:** las fechas se guardan en UTC y la API las presenta en la zona de operación `POS_ZONA_HORARIA` (por defecto `America/Santiago`, con su desfase `-03:00` o `-04:00`). Los filtros por día (ventas del 8 de diciembre) usan días chilenos. `/health` informa la zona y la hora local del servidor.
+- **Motivo:** el sistema opera en Chile; reportes y cierres deben coincidir con la hora local, también al cambiar el horario de verano e invierno. Guardar en UTC evita ambigüedades en esos cambios.

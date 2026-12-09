@@ -1,8 +1,9 @@
-from datetime import date, datetime
+from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models import EstadoSucursal, Perfil, TipoSucursal, TipoTerminal
+from app.tiempo import FechaHora
 
 
 class SucursalIn(BaseModel):
@@ -32,7 +33,7 @@ class SucursalOut(BaseModel):
     fecha_inicio: date | None
     fecha_fin: date | None
     estado: EstadoSucursal
-    creada: datetime
+    creada: FechaHora
 
 
 class TerminalIn(BaseModel):

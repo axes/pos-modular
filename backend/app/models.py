@@ -42,7 +42,7 @@ class UTC(TypeDecorator):
 
 
 def ahora() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(timezone.utc)  # se almacena en UTC; la API lo presenta en hora local (app/tiempo.py)
 
 
 def _enum(e: type[enum.Enum]) -> Enum:

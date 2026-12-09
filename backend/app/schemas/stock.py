@@ -1,8 +1,7 @@
-from datetime import datetime
-
 from pydantic import BaseModel, Field
 
 from app.models import MotivoAjuste, TipoMovimiento
+from app.tiempo import FechaHora
 
 
 class ItemAjuste(BaseModel):
@@ -29,4 +28,4 @@ class MovimientoOut(BaseModel):
     observacion: str | None
     usuario: str | None
     id_venta: int | None
-    fecha: datetime
+    fecha: FechaHora

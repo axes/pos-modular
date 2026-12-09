@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     # Contraseña del administrador demo creado por la semilla. Cambiarla en producción.
     admin_password: str = "admin1234"
 
+    # Zona horaria de operación (IANA). Se guarda en UTC y se muestra/filtra en esta zona.
+    zona_horaria: str = "America/Santiago"
+
     # Stock igual o menor a este umbral se muestra como "pocas unidades".
     umbral_pocas_unidades: int = 3
 
