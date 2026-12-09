@@ -34,8 +34,9 @@ Todos leen y escriben en la misma base de datos, por lo que quedan sincronizados
 Igual que la A, pero el PC servidor no se usa para vender: todas las cajas y tótems se conectan por IP.
 No cambia nada en el código; solo cuál PC se usa como terminal.
 
-Cada terminal se identifica con su nombre al **abrir caja** (`"Caja 1"`, `"Caja 2"`, `"Tótem 1"`).
-El sistema no permite dos cajas abiertas con el mismo nombre de terminal.
+Los terminales se crean en administración dentro de cada **sucursal** (evento o tienda): `Caja 1`, `Caja 2`,
+`Tótem 1`. En cada PC se elige una vez qué terminal es; luego el cajero inicia sesión con su usuario y PIN y
+abre su turno. Un terminal no puede tener dos turnos abiertos y un cajero no puede estar en dos terminales.
 
 ## Instalar y arrancar el servidor
 
@@ -85,11 +86,22 @@ Para actualizar: `git pull`, `npm run build` y reiniciar `python -m app`.
 | `POS_PORT` | `8000` | Puerto |
 | `POS_DATABASE_URL` | `sqlite:///./pos.db` | Base de datos; PostgreSQL si se necesita más carga |
 | `POS_FRONTEND_DIST` | `../dist` | Carpeta de la interfaz compilada |
+| `POS_SEED_ON_STARTUP` | `true` | Datos de demostración; **`false` en producción** |
+| `POS_ADMIN_PASSWORD` | `admin1234` | Contraseña del admin demo creado por la semilla |
+| `POS_JWT_SECRET` | (vacío) | Clave de los tokens; si está vacía se genera y se guarda en `backend/.jwt_secret` |
 
 ## Respaldo
 
 La base de datos es el archivo `backend/pos.db` (y sus archivos `-wal`/`-shm` mientras corre).
-Para respaldar, detener el servidor y copiar `pos.db`.
+Para respaldar, detener el servidor y copiar `pos.db`. No subir `pos.db` ni `.jwt_secret` al repositorio
+(ya están en `.gitignore`).
+
+## Primer uso en producción
+
+1. Arrancar con `POS_SEED_ON_STARTUP=false` y crear el primer administrador (pendiente: comando de
+   inicialización; mientras tanto, usar la semilla y cambiar la contraseña del `admin`).
+2. En `/admin`: crear la sucursal, sus terminales, los cajeros con su PIN y asignar el stock inicial.
+3. En cada PC: abrir `http://IP-DEL-SERVIDOR:8000`, elegir el terminal y que el cajero inicie sesión.
 
 ## Desarrollo (frontend y backend por separado)
 

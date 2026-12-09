@@ -1,7 +1,5 @@
 from pydantic import BaseModel, ConfigDict
 
-from app.models import Disponibilidad
-
 
 class CategoriaOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -18,5 +16,9 @@ class ProductoOut(BaseModel):
     nombre: str
     id_categoria: str
     precio: int
-    disponibilidad: Disponibilidad
     imagen_ref: str | None
+
+
+class ProductoStockOut(ProductoOut):
+    stock: int
+    disponibilidad: str  # disponible | pocas | agotado

@@ -10,7 +10,7 @@ from app import models  # noqa: F401  (registra las tablas)
 from app.config import settings
 from app.db import Base, SessionLocal, engine
 from app.errors import ErrorDominio
-from app.routers import cajas, health, productos, ventas
+from app.routers import admin, auth, caja, health, productos
 from app.seed import seed
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -29,7 +29,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title=settings.app_name,
-    version="0.2.0",
+    version="0.3.0",
     description="Backend del MVP de POS Modular (PEP801). Integraciones externas simuladas.",
     lifespan=lifespan,
 )
@@ -48,8 +48,9 @@ async def _error_dominio(_: Request, exc: ErrorDominio):
 
 app.include_router(health.router)
 app.include_router(productos.router)
-app.include_router(cajas.router)
-app.include_router(ventas.router)
+app.include_router(auth.router)
+app.include_router(caja.router)
+app.include_router(admin.router)
 
 
 def resolver_frontend(ruta: str) -> Path | None:

@@ -1,14 +1,14 @@
+"""Catálogo público (sin stock). El stock por sucursal se consulta en /caja/catalogo o /admin."""
+
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, HTTPException, Query
 
-from app.db import get_db
+from app.deps import DB
 from app.schemas.producto import CategoriaOut, ProductoOut
 from app.services import productos as svc
 
-router = APIRouter(prefix="/api/v1", tags=["productos"])
-DB = Annotated[Session, Depends(get_db)]
+router = APIRouter(prefix="/api/v1", tags=["catálogo"])
 
 
 @router.get("/categorias", response_model=list[CategoriaOut])
@@ -21,9 +21,8 @@ def listar_productos(
     db: DB,
     q: Annotated[str | None, Query(max_length=80, description="Texto en nombre o SKU")] = None,
     categoria: Annotated[str | None, Query(max_length=30)] = None,
-    solo_vendibles: bool = False,
 ):
-    return svc.buscar_productos(db, q=q, categoria=categoria, solo_vendibles=solo_vendibles)
+    return svc.buscar_productos(db, q=q, categoria=categoria)
 
 
 @router.get("/productos/sku/{sku}", response_model=ProductoOut)

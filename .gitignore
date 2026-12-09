@@ -4,6 +4,7 @@ dist
 backend/.venv
 backend/.env
 backend/*.db*
+backend/.jwt_secret
 __pycache__/
 .pytest_cache/
 .ruff_cache/

@@ -1,9 +1,23 @@
-"""Datos de demostración: los mismos 16 productos ficticios del prototipo frontend."""
+"""Datos de demostración. Solo se cargan si la base no tiene productos."""
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Categoria, Disponibilidad, Perfil, Producto, Usuario
+from app.config import settings
+from app.models import (
+    Categoria,
+    MovimientoStock,
+    Perfil,
+    Producto,
+    StockSucursal,
+    Sucursal,
+    Terminal,
+    TipoMovimiento,
+    TipoSucursal,
+    TipoTerminal,
+    Usuario,
+)
+from app.security import hash_secreto
 
 CATEGORIAS = [
     ("estrategia", "Estrategia"),
@@ -13,32 +27,31 @@ CATEGORIAS = [
     ("accesorios", "Accesorios"),
 ]
 
-# (id, sku, nombre, categoría, precio CLP, disponibilidad, imagen_ref)
+# (id, sku, nombre, categoría, precio CLP, stock inicial en la sucursal demo, imagen_ref)
 PRODUCTOS = [
-    ("P01", "JM-1001", "Aventureros del Valle", "estrategia", 34990, "disponible", "Castle"),
-    ("P02", "JM-1002", "Ruta de Mercaderes", "estrategia", 29990, "disponible", "Map"),
-    ("P03", "JM-1003", "Torres de Bruma", "estrategia", 44990, "disponible", "Shield"),
-    ("P04", "JM-1004", "Colonia Orbital", "estrategia", 39990, "pocas", "Rocket"),
-    ("P05", "JM-2001", "Carrera de Tortugas", "familiares", 19990, "disponible", "Flag"),
-    ("P06", "JM-2002", "Picnic de Monstruos", "familiares", 24990, "disponible", "Ghost"),
-    ("P07", "JM-2003", "Laberinto Mágico", "familiares", 27990, "pocas", "Sparkles"),
-    ("P08", "JM-3001", "Duelo de Cartas Quimera", "cartas", 12990, "disponible", "Layers"),
-    ("P09", "JM-3002", "Reino de Naipes", "cartas", 8990, "agotado", "Crown"),
-    ("P10", "JM-4001", "Mi Primer Memorice", "infantil", 11990, "disponible", "Shapes"),
-    ("P11", "JM-4002", "Bloques Animales", "infantil", 15990, "disponible", "Blocks"),
-    ("P12", "JM-4003", "Puzzle Bosque 60 piezas", "infantil", 13990, "disponible", "Puzzle"),
-    ("P13", "JM-5001", "Fundas para cartas (100 u.)", "accesorios", 3990, "disponible", "Archive"),
-    ("P14", "JM-5002", "Set de dados poliédricos", "accesorios", 6990, "disponible", "Dices"),
-    ("P15", "JM-5003", "Tapete de juego 60×60", "accesorios", 14990, "pocas", "Square"),
-    ("P16", "JM-5004", "Organizador de fichas", "accesorios", 9990, "disponible", "Box"),
+    ("P01", "JM-1001", "Aventureros del Valle", "estrategia", 34990, 20, "Castle"),
+    ("P02", "JM-1002", "Ruta de Mercaderes", "estrategia", 29990, 20, "Map"),
+    ("P03", "JM-1003", "Torres de Bruma", "estrategia", 44990, 20, "Shield"),
+    ("P04", "JM-1004", "Colonia Orbital", "estrategia", 39990, 3, "Rocket"),
+    ("P05", "JM-2001", "Carrera de Tortugas", "familiares", 19990, 20, "Flag"),
+    ("P06", "JM-2002", "Picnic de Monstruos", "familiares", 24990, 20, "Ghost"),
+    ("P07", "JM-2003", "Laberinto Mágico", "familiares", 27990, 3, "Sparkles"),
+    ("P08", "JM-3001", "Duelo de Cartas Quimera", "cartas", 12990, 20, "Layers"),
+    ("P09", "JM-3002", "Reino de Naipes", "cartas", 8990, 0, "Crown"),
+    ("P10", "JM-4001", "Mi Primer Memorice", "infantil", 11990, 20, "Shapes"),
+    ("P11", "JM-4002", "Bloques Animales", "infantil", 15990, 20, "Blocks"),
+    ("P12", "JM-4003", "Puzzle Bosque 60 piezas", "infantil", 13990, 20, "Puzzle"),
+    ("P13", "JM-5001", "Fundas para cartas (100 u.)", "accesorios", 3990, 50, "Archive"),
+    ("P14", "JM-5002", "Set de dados poliédricos", "accesorios", 6990, 30, "Dices"),
+    ("P15", "JM-5003", "Tapete de juego 60×60", "accesorios", 14990, 3, "Square"),
+    ("P16", "JM-5004", "Organizador de fichas", "accesorios", 9990, 20, "Box"),
 ]
 
-# Usuarios de demostración sin contraseña; las credenciales se definen en el incremento de autenticación.
-USUARIOS = [
-    ("cajero1", "Cajero Demo", Perfil.cajero),
-    ("admin", "Administrador Demo", Perfil.administrador),
-    ("totem1", "Tótem 1", Perfil.totem),
-]
+SUCURSAL_DEMO = "Tienda Demo"
+TERMINALES_DEMO = [("Caja 1", TipoTerminal.caja), ("Caja 2", TipoTerminal.caja), ("Tótem 1", TipoTerminal.totem)]
+
+# Credenciales de demostración (documentadas en el README). No usar en producción.
+CAJEROS_DEMO = [("cajero1", "Cajero Demo 1", "1234"), ("cajero2", "Cajero Demo 2", "5678")]
 
 
 def seed(db: Session) -> bool:
@@ -47,19 +60,37 @@ def seed(db: Session) -> bool:
         return False
     for orden, (cid, nombre) in enumerate(CATEGORIAS):
         db.add(Categoria(id_categoria=cid, nombre=nombre, orden=orden))
-    for pid, sku, nombre, cat, precio, disp, img in PRODUCTOS:
-        db.add(
-            Producto(
-                id_producto=pid,
-                sku=sku,
-                nombre=nombre,
-                id_categoria=cat,
-                precio=precio,
-                disponibilidad=Disponibilidad(disp),
-                imagen_ref=img,
+    for pid, sku, nombre, cat, precio, _, img in PRODUCTOS:
+        db.add(Producto(id_producto=pid, sku=sku, nombre=nombre, id_categoria=cat, precio=precio, imagen_ref=img))
+
+    admin = Usuario(
+        username="admin",
+        nombre="Administrador Demo",
+        perfil=Perfil.administrador,
+        password_hash=hash_secreto(settings.admin_password),
+    )
+    db.add(admin)
+    for username, nombre, pin in CAJEROS_DEMO:
+        db.add(Usuario(username=username, nombre=nombre, perfil=Perfil.cajero, pin_hash=hash_secreto(pin)))
+
+    sucursal = Sucursal(nombre=SUCURSAL_DEMO, tipo=TipoSucursal.tienda)
+    db.add(sucursal)
+    db.flush()
+    for nombre, tipo in TERMINALES_DEMO:
+        db.add(Terminal(id_sucursal=sucursal.id_sucursal, nombre=nombre, tipo=tipo))
+    for pid, *_, stock, _ in PRODUCTOS:
+        db.add(StockSucursal(id_sucursal=sucursal.id_sucursal, id_producto=pid, cantidad=stock))
+        if stock:
+            db.add(
+                MovimientoStock(
+                    id_sucursal=sucursal.id_sucursal,
+                    id_producto=pid,
+                    tipo=TipoMovimiento.asignacion_inicial,
+                    cantidad=stock,
+                    saldo=stock,
+                    observacion="Carga inicial de demostración",
+                    id_usuario=admin.id_usuario,
+                )
             )
-        )
-    for username, nombre, perfil in USUARIOS:
-        db.add(Usuario(username=username, nombre=nombre, perfil=perfil))
     db.commit()
     return True

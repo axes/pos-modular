@@ -22,7 +22,8 @@ Si existe `../dist` (frontend compilado con `npm run build`), el servidor tambi�
 Guía de operación en red local: [`docs/DESPLIEGUE.md`](../docs/DESPLIEGUE.md).
 
 - Documentación interactiva (OpenAPI): http://localhost:8000/docs
-- Al iniciar se crean las tablas en SQLite (`pos.db`) y se cargan los 16 productos de demostración.
+- Al iniciar se crean las tablas en SQLite (`pos.db`) y se cargan los datos de demostración.
+- **Si actualizas desde una versión anterior, borra `pos.db`**: el modelo cambió y aún no hay migraciones.
 
 ## Pruebas y calidad
 
@@ -31,35 +32,81 @@ pytest          # pruebas automatizadas
 ruff check .    # lint
 ```
 
-## Endpoints disponibles
+## Conceptos
+
+| Concepto | Qué es |
+|---|---|
+| **Sucursal** | Evento, tienda o ubicación (p. ej. "Feria del Libro 2027"). Agrupa terminales, stock, turnos y ventas. |
+| **Terminal** | Equipo de la sucursal: caja (venta asistida) o tótem. |
+| **Turno** | Sesión de un cajero en un terminal: apertura con efectivo inicial, ventas y cierre con cuadratura. |
+| **Stock** | Cantidad por producto en cada sucursal. Todo cambio queda en un movimiento auditable. |
+
+## Credenciales de demostración (semilla)
+
+| Rol | Usuario | Clave | Dónde |
+|---|---|---|---|
+| Administrador | `admin` | `admin1234` (cambiar con `POS_ADMIN_PASSWORD`) | `/api/v1/auth/admin/login` |
+| Cajero | `cajero1` / `cajero2` | PIN `1234` / `5678` | `/api/v1/auth/caja/login` (+ terminal) |
+
+La semilla crea la sucursal "Tienda Demo" con Caja 1, Caja 2 y Tótem 1, y stock inicial. **En producción usar
+`POS_SEED_ON_STARTUP=false`** y crear los usuarios reales desde administración.
+
+## Endpoints
+
+Todas las rutas `/admin` y `/caja` requieren `Authorization: Bearer <token>` del rol correspondiente.
+
+**Autenticación y públicos**
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | `/health` | Estado del servicio y de la base de datos |
-| GET | `/api/v1/categorias` | Categorías del catálogo |
-| GET | `/api/v1/productos?q=&categoria=&solo_vendibles=` | Lista y búsqueda por nombre o SKU |
-| GET | `/api/v1/productos/{id}` | Detalle de un producto |
-| GET | `/api/v1/productos/sku/{sku}` | Lectura de código de barras (coincidencia exacta) |
-| POST | `/api/v1/cajas` | Abrir caja en un terminal (`{"terminal": "Caja 1"}`) |
-| GET | `/api/v1/cajas?estado=` | Listar cajas |
-| GET | `/api/v1/cajas/{id}` | Estado y resumen de ventas de la caja |
-| POST | `/api/v1/cajas/{id}/cerrar` | Cerrar caja (sin ventas en curso) |
-| POST | `/api/v1/ventas` | Crear venta en una caja abierta |
-| GET | `/api/v1/ventas?id_caja=&estado=` | Listar ventas |
-| GET | `/api/v1/ventas/{id}` | Detalle de la venta con total calculado |
-| POST | `/api/v1/ventas/{id}/items` | Agregar unidades por `id_producto` o `sku` |
-| PUT | `/api/v1/ventas/{id}/items/{id_producto}` | Fijar cantidad (0 elimina) |
-| DELETE | `/api/v1/ventas/{id}/items/{id_producto}` | Quitar producto |
-| POST | `/api/v1/ventas/{id}/cancelar` | Cancelar venta |
+| POST | `/api/v1/auth/admin/login` | Usuario + contraseña → token de administrador |
+| POST | `/api/v1/auth/caja/login` | Usuario + PIN + `id_terminal` → token de cajero |
+| GET | `/api/v1/terminales` | Terminales activos (para configurar cada PC como Caja 1, Caja 2…) |
+| GET | `/api/v1/categorias`, `/api/v1/productos`, `/api/v1/productos/{id}`, `/api/v1/productos/sku/{sku}` | Catálogo sin stock |
+| GET | `/health` | Estado del servicio |
 
-Errores de regla de negocio responden `409` (p. ej. caja cerrada, producto agotado), datos inválidos `422`
-y recursos inexistentes `404`, siempre con `{"detail": "mensaje"}`.
+**Caja (cajero)** — opera siempre sobre el terminal y la sucursal de su sesión
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/api/v1/caja/sesion` | Cajero, terminal, sucursal y turno abierto |
+| POST | `/api/v1/caja/turno` | Abrir turno (`monto_inicial`) |
+| POST | `/api/v1/caja/turno/cerrar` | Cerrar turno (`monto_contado`) → cuadratura |
+| GET | `/api/v1/caja/catalogo?q=&categoria=&solo_vendibles=` | Productos con stock de la sucursal |
+| POST / GET | `/api/v1/caja/ventas` | Crear venta / ventas del turno |
+| GET | `/api/v1/caja/ventas/{id}` | Detalle |
+| POST | `/api/v1/caja/ventas/{id}/items` | Agregar por `id_producto` o `sku` |
+| PUT / DELETE | `/api/v1/caja/ventas/{id}/items/{id_producto}` | Fijar cantidad / quitar |
+| POST | `/api/v1/caja/ventas/{id}/cancelar` | Cancelar (no toca stock) |
+| POST | `/api/v1/caja/ventas/{id}/pagar` | Pago **simulado** (`medio`, `resultado`, `clave_idempotencia`); si se aprueba descuenta stock |
+
+**Administración**
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET / POST | `/api/v1/admin/sucursales` | Listar / crear sucursal (evento, tienda, otro) |
+| GET / PATCH | `/api/v1/admin/sucursales/{id}` | Ver / editar, cerrar o reabrir |
+| GET / POST | `/api/v1/admin/sucursales/{id}/terminales` | Terminales de la sucursal |
+| PATCH | `/api/v1/admin/terminales/{id}` | Renombrar o desactivar terminal |
+| GET / POST / PATCH | `/api/v1/admin/usuarios` | Cajeros (PIN) y administradores (contraseña) |
+| GET | `/api/v1/admin/sucursales/{id}/stock` | Stock y disponibilidad |
+| POST | `/api/v1/admin/sucursales/{id}/stock/ajustes` | Asignación inicial, incremento o decremento con motivo |
+| GET | `/api/v1/admin/sucursales/{id}/stock/movimientos` | Auditoría de movimientos |
+| GET | `/api/v1/admin/turnos`, `/api/v1/admin/turnos/{id}` | Turnos con cuadratura |
+| GET | `/api/v1/admin/ventas?id_sucursal=&id_turno=&estado=&desde=&hasta=` | Ventas |
+| POST | `/api/v1/admin/ventas/{id}/anular` | Anular venta pagada con motivo (repone stock) |
+| GET | `/api/v1/admin/sucursales/{id}/resumen` | Total vendido, por medio de pago y unidades |
+
+Errores de regla de negocio responden `409`, datos inválidos `422`, sin sesión `401`, sin permiso `403` y
+recursos inexistentes `404`, siempre con `{"detail": "mensaje"}`.
 
 ## Estructura
 
 ```
 app/
   main.py        aplicación, CORS, errores y publicación del frontend
+  security.py    hash de contraseñas/PIN y tokens JWT
+  deps.py        sesión de base de datos y usuario autenticado por rol
   __main__.py    arranque en red local (python -m app)
   errors.py      errores de dominio
   config.py      configuración por variables de entorno (prefijo POS_)

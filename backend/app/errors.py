@@ -21,3 +21,7 @@ class ConflictoRegla(ErrorDominio):
 
 class DatoInvalido(ErrorDominio):
     status_code = 422
+
+
+class NoAutorizado(ErrorDominio):
+    status_code = 401

@@ -1,12 +1,23 @@
-"""Modelo de datos del MVP, alineado con el diagrama entidad-relación del Entregable II.
+"""Modelo de datos del MVP.
 
-Montos en pesos chilenos (CLP) como enteros. Fechas en UTC.
+Base: diagrama entidad-relación del Entregable II, ampliado con Sucursal, Terminal, Turno y stock por sucursal
+(ver docs/DECISIONES.md D-011 a D-015). Montos en CLP enteros. Fechas en UTC.
 """
 
 import enum
 from datetime import datetime, timezone
 
-from sqlalchemy import CheckConstraint, DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    CheckConstraint,
+    Date,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -16,35 +27,66 @@ def ahora() -> datetime:
     return datetime.now(timezone.utc)
 
 
-class Disponibilidad(str, enum.Enum):
-    disponible = "disponible"
-    pocas = "pocas"
-    agotado = "agotado"
+def _enum(e: type[enum.Enum]) -> Enum:
+    return Enum(e, native_enum=False, validate_strings=True, length=24)
 
 
 class Perfil(str, enum.Enum):
     cajero = "cajero"
     administrador = "administrador"
-    totem = "totem"
 
 
-class EstadoCaja(str, enum.Enum):
-    abierta = "abierta"
+class TipoSucursal(str, enum.Enum):
+    evento = "evento"
+    tienda = "tienda"
+    otro = "otro"
+
+
+class EstadoSucursal(str, enum.Enum):
+    activa = "activa"
     cerrada = "cerrada"
 
 
+class TipoTerminal(str, enum.Enum):
+    caja = "caja"
+    totem = "totem"
+
+
+class EstadoTurno(str, enum.Enum):
+    abierto = "abierto"
+    cerrado = "cerrado"
+
+
 class EstadoVenta(str, enum.Enum):
-    abierta = "abierta"  # carro en construcción
-    pendiente_pago = "pendiente_pago"
+    abierta = "abierta"  # carrito en construcción
     pagada = "pagada"
-    cancelada = "cancelada"
+    cancelada = "cancelada"  # descartada antes de pagar
+    anulada = "anulada"  # pagada y luego anulada por un administrador
 
 
 class EstadoPago(str, enum.Enum):
-    pendiente = "pendiente"
     aprobado = "aprobado"
     rechazado = "rechazado"
-    error = "error"
+
+
+class TipoMovimiento(str, enum.Enum):
+    asignacion_inicial = "asignacion_inicial"
+    incremento = "incremento"
+    decremento = "decremento"
+    venta = "venta"
+    anulacion_venta = "anulacion_venta"
+
+
+class MotivoAjuste(str, enum.Enum):
+    """Motivos de decremento manual (y opcionalmente de incremento)."""
+
+    merma = "merma"
+    dano = "dano"
+    perdida = "perdida"
+    devolucion_bodega = "devolucion_bodega"
+    correccion_conteo = "correccion_conteo"
+    reposicion = "reposicion"
+    otro = "otro"
 
 
 class EstadoEmision(str, enum.Enum):
@@ -61,8 +103,7 @@ class EstadoSync(str, enum.Enum):
     error = "error"
 
 
-def _enum(e: type[enum.Enum]) -> Enum:
-    return Enum(e, native_enum=False, validate_strings=True, length=20)
+# --- Catálogo -----------------------------------------------------------------
 
 
 class Categoria(Base):
@@ -72,10 +113,10 @@ class Categoria(Base):
     nombre: Mapped[str] = mapped_column(String(60))
     orden: Mapped[int] = mapped_column(Integer, default=0)
 
-    productos: Mapped[list["Producto"]] = relationship(back_populates="categoria")
-
 
 class Producto(Base):
+    """Catálogo global. La disponibilidad depende del stock de cada sucursal."""
+
     __tablename__ = "productos"
     __table_args__ = (CheckConstraint("precio >= 0", name="ck_producto_precio"),)
 
@@ -84,11 +125,39 @@ class Producto(Base):
     nombre: Mapped[str] = mapped_column(String(120), index=True)
     id_categoria: Mapped[str] = mapped_column(ForeignKey("categorias.id_categoria"))
     precio: Mapped[int] = mapped_column(Integer)
-    disponibilidad: Mapped[Disponibilidad] = mapped_column(_enum(Disponibilidad), default=Disponibilidad.disponible)
     imagen_ref: Mapped[str | None] = mapped_column(String(200))
     activo: Mapped[bool] = mapped_column(default=True)
 
-    categoria: Mapped[Categoria] = relationship(back_populates="productos")
+
+# --- Organización ---------------------------------------------------------------
+
+
+class Sucursal(Base):
+    """Evento, tienda o ubicación donde opera el POS. Agrupa terminales, stock, turnos y ventas."""
+
+    __tablename__ = "sucursales"
+
+    id_sucursal: Mapped[int] = mapped_column(primary_key=True)
+    nombre: Mapped[str] = mapped_column(String(100), unique=True)
+    tipo: Mapped[TipoSucursal] = mapped_column(_enum(TipoSucursal), default=TipoSucursal.tienda)
+    direccion: Mapped[str | None] = mapped_column(String(200))
+    fecha_inicio: Mapped[datetime | None] = mapped_column(Date)
+    fecha_fin: Mapped[datetime | None] = mapped_column(Date)
+    estado: Mapped[EstadoSucursal] = mapped_column(_enum(EstadoSucursal), default=EstadoSucursal.activa)
+    creada: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+
+class Terminal(Base):
+    __tablename__ = "terminales"
+    __table_args__ = (UniqueConstraint("id_sucursal", "nombre", name="uq_terminal_nombre"),)
+
+    id_terminal: Mapped[int] = mapped_column(primary_key=True)
+    id_sucursal: Mapped[int] = mapped_column(ForeignKey("sucursales.id_sucursal"))
+    nombre: Mapped[str] = mapped_column(String(40))
+    tipo: Mapped[TipoTerminal] = mapped_column(_enum(TipoTerminal), default=TipoTerminal.caja)
+    activo: Mapped[bool] = mapped_column(default=True)
+
+    sucursal: Mapped[Sucursal] = relationship()
 
 
 class Usuario(Base):
@@ -98,19 +167,64 @@ class Usuario(Base):
     username: Mapped[str] = mapped_column(String(40), unique=True)
     nombre: Mapped[str] = mapped_column(String(80))
     perfil: Mapped[Perfil] = mapped_column(_enum(Perfil))
-    password_hash: Mapped[str | None] = mapped_column(String(200))  # se usa desde el incremento de autenticación
+    password_hash: Mapped[str | None] = mapped_column(String(200))  # administradores
+    pin_hash: Mapped[str | None] = mapped_column(String(200))  # cajeros
     activo: Mapped[bool] = mapped_column(default=True)
 
 
-class Caja(Base):
-    __tablename__ = "cajas"
+class Turno(Base):
+    """Sesión de un cajero en un terminal: apertura, ventas y cierre con cuadratura de efectivo."""
 
-    id_caja: Mapped[int] = mapped_column(primary_key=True)
-    terminal: Mapped[str] = mapped_column(String(40))
-    id_usuario_apertura: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id_usuario"))
-    fecha_apertura: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
-    fecha_cierre: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    estado: Mapped[EstadoCaja] = mapped_column(_enum(EstadoCaja), default=EstadoCaja.abierta)
+    __tablename__ = "turnos"
+
+    id_turno: Mapped[int] = mapped_column(primary_key=True)
+    id_sucursal: Mapped[int] = mapped_column(ForeignKey("sucursales.id_sucursal"))
+    id_terminal: Mapped[int] = mapped_column(ForeignKey("terminales.id_terminal"))
+    id_usuario: Mapped[int] = mapped_column(ForeignKey("usuarios.id_usuario"))
+    apertura: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+    cierre: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    monto_inicial: Mapped[int] = mapped_column(Integer, default=0)
+    monto_contado: Mapped[int | None] = mapped_column(Integer)
+    estado: Mapped[EstadoTurno] = mapped_column(_enum(EstadoTurno), default=EstadoTurno.abierto)
+
+    terminal: Mapped[Terminal] = relationship()
+    usuario: Mapped[Usuario] = relationship()
+
+
+# --- Stock ------------------------------------------------------------------------
+
+
+class StockSucursal(Base):
+    __tablename__ = "stock_sucursal"
+    __table_args__ = (CheckConstraint("cantidad >= 0", name="ck_stock_no_negativo"),)
+
+    id_sucursal: Mapped[int] = mapped_column(ForeignKey("sucursales.id_sucursal"), primary_key=True)
+    id_producto: Mapped[str] = mapped_column(ForeignKey("productos.id_producto"), primary_key=True)
+    cantidad: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class MovimientoStock(Base):
+    """Registro auditable de cada cambio de stock (quién, cuándo, cuánto y por qué)."""
+
+    __tablename__ = "movimientos_stock"
+
+    id_movimiento: Mapped[int] = mapped_column(primary_key=True)
+    id_sucursal: Mapped[int] = mapped_column(ForeignKey("sucursales.id_sucursal"), index=True)
+    id_producto: Mapped[str] = mapped_column(ForeignKey("productos.id_producto"))
+    tipo: Mapped[TipoMovimiento] = mapped_column(_enum(TipoMovimiento))
+    cantidad: Mapped[int] = mapped_column(Integer)  # con signo: + ingreso, - salida
+    saldo: Mapped[int] = mapped_column(Integer)  # stock resultante
+    motivo: Mapped[MotivoAjuste | None] = mapped_column(_enum(MotivoAjuste))
+    observacion: Mapped[str | None] = mapped_column(String(300))
+    id_usuario: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id_usuario"))
+    id_venta: Mapped[int | None] = mapped_column(ForeignKey("ventas.id_venta"))
+    fecha: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+
+    producto: Mapped[Producto] = relationship()
+    usuario: Mapped[Usuario | None] = relationship()
+
+
+# --- Ventas -------------------------------------------------------------------------
 
 
 class Venta(Base):
@@ -119,14 +233,22 @@ class Venta(Base):
 
     id_venta: Mapped[int] = mapped_column(primary_key=True)
     fecha_hora: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
+    id_sucursal: Mapped[int] = mapped_column(ForeignKey("sucursales.id_sucursal"), index=True)
+    id_terminal: Mapped[int] = mapped_column(ForeignKey("terminales.id_terminal"))
+    id_turno: Mapped[int | None] = mapped_column(ForeignKey("turnos.id_turno"), index=True)
     id_usuario: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id_usuario"))
-    id_caja: Mapped[int | None] = mapped_column(ForeignKey("cajas.id_caja"))
     origen: Mapped[str] = mapped_column(String(20), default="cajero")  # cajero | totem
     total: Mapped[int] = mapped_column(Integer, default=0)
     estado: Mapped[EstadoVenta] = mapped_column(_enum(EstadoVenta), default=EstadoVenta.abierta)
+    medio_pago: Mapped[str | None] = mapped_column(String(20))
+    fecha_pago: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    motivo_anulacion: Mapped[str | None] = mapped_column(String(300))
+    id_usuario_anulacion: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id_usuario"))
 
     detalles: Mapped[list["DetalleVenta"]] = relationship(back_populates="venta", cascade="all, delete-orphan")
-    pagos: Mapped[list["Pago"]] = relationship(back_populates="venta")
+    pagos: Mapped[list["Pago"]] = relationship(back_populates="venta", order_by="Pago.id_pago")
+    terminal: Mapped[Terminal] = relationship()
+    usuario: Mapped[Usuario | None] = relationship(foreign_keys=[id_usuario])
 
 
 class DetalleVenta(Base):
@@ -157,7 +279,8 @@ class Pago(Base):
     proveedor: Mapped[str] = mapped_column(String(30), default="simulado")
     identificador_externo: Mapped[str | None] = mapped_column(String(80), unique=True)
     clave_idempotencia: Mapped[str | None] = mapped_column(String(80), unique=True)
-    estado: Mapped[EstadoPago] = mapped_column(_enum(EstadoPago), default=EstadoPago.pendiente)
+    estado: Mapped[EstadoPago] = mapped_column(_enum(EstadoPago))
+    detalle: Mapped[str | None] = mapped_column(String(300))
     fecha: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
 
     venta: Mapped[Venta] = relationship(back_populates="pagos")
