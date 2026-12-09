@@ -3,7 +3,7 @@ dist
 # backend
 backend/.venv
 backend/.env
-backend/*.db
+backend/*.db*
 __pycache__/
 .pytest_cache/
 .ruff_cache/

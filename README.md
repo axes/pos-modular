@@ -8,10 +8,15 @@
 Frontend de demostración de alta fidelidad: sin backend, sin base de datos, sin autenticación real,
 sin APIs externas y sin persistencia. Todos los datos son ficticios y viven en memoria del navegador.
 
-## Backend (en desarrollo)
+## Estructura del repositorio y despliegues
 
-El MVP incorpora un backend FastAPI en [`backend/`](backend/README.md). Las decisiones de diseño y los cambios
-respecto de los documentos académicos se registran en [`docs/DECISIONES.md`](docs/DECISIONES.md).
+| Carpeta | Contenido | Despliegue |
+|---|---|---|
+| raíz (`src/`, `index.html`) | Frontend React + Vite | Vercel: demostración con datos ficticios |
+| [`backend/`](backend/README.md) | API FastAPI + base de datos | PC servidor en la red local, que además publica el frontend |
+| [`docs/`](docs/) | [Despliegue en red local](docs/DESPLIEGUE.md) y [registro de decisiones](docs/DECISIONES.md) | — |
+
+En operación, un PC ejecuta el servidor (y puede ser la Caja 1); las demás cajas abren `http://IP-DEL-SERVIDOR:8000`.
 
 ## Requisitos
 

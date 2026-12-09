@@ -1,13 +1,19 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app import models  # noqa: F401  (registra las tablas)
 from app.config import settings
 from app.db import Base, SessionLocal, engine
-from app.routers import health, productos
+from app.errors import ErrorDominio
+from app.routers import cajas, health, productos, ventas
 from app.seed import seed
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 
 @asynccontextmanager
@@ -23,8 +29,8 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title=settings.app_name,
-    version="0.1.0",
-    description="Backend del MVP de POS Modular (proyecto académico PEP801). Integraciones externas simuladas.",
+    version="0.2.0",
+    description="Backend del MVP de POS Modular (PEP801). Integraciones externas simuladas.",
     lifespan=lifespan,
 )
 app.add_middleware(
@@ -33,5 +39,31 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(ErrorDominio)
+async def _error_dominio(_: Request, exc: ErrorDominio):
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detalle})
+
+
 app.include_router(health.router)
 app.include_router(productos.router)
+app.include_router(cajas.router)
+app.include_router(ventas.router)
+
+
+def resolver_frontend(ruta: str) -> Path | None:
+    d = Path(ruta)
+    if not d.is_absolute():
+        d = (BACKEND_DIR / d).resolve()
+    return d if (d / "index.html").is_file() else None
+
+
+def montar_frontend(aplicacion: FastAPI, directorio: Path) -> None:
+    """Publica la interfaz compilada en "/". Se monta al final: las rutas /api, /docs y /health tienen prioridad."""
+    aplicacion.mount("/", StaticFiles(directory=directorio, html=True), name="frontend")
+
+
+# El mismo servidor publica la interfaz: cada terminal de la red abre http://IP-DEL-SERVIDOR:8000
+if (dist := resolver_frontend(settings.frontend_dist)) is not None:
+    montar_frontend(app, dist)
