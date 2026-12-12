@@ -25,3 +25,13 @@ class DatoInvalido(ErrorDominio):
 
 class NoAutorizado(ErrorDominio):
     status_code = 401
+
+
+class AutorizacionRechazada(ErrorDominio):
+    """Un tercero (p. ej. el administrador que autoriza un descuento) no validó sus credenciales.
+
+    Es 403 y no 401: la sesión de quien hace la petición sigue siendo válida. Con 401 el frontend
+    entendería "sesión expirada" y cerraría la sesión del cajero.
+    """
+
+    status_code = 403
