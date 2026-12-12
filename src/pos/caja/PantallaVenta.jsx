@@ -160,7 +160,7 @@ export default function PantallaVenta({ ses, toast, onSalir, onCerrada }) {
               : visibles.length === 0 ? <Vacio>{catalogo.length ? (ocultos ? `Sin resultados con stock. Hay ${ocultos} producto(s) sin stock ocultos.` : 'Sin resultados.') : 'Esta sucursal no tiene productos cargados.'}</Vacio> : (
                 <>
                 {ocultos > 0 && <p className="mb-2 text-xs text-slate-500">{ocultos} producto(s) sin stock ocultos · el lector de códigos igual los encuentra</p>}
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-4">
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-5">
                   {visibles.map((p) => {
                     const [tono, texto] = DISP[p.disponibilidad]
                     return (
