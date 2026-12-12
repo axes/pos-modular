@@ -92,7 +92,7 @@ def test_descuento_requiere_autorizacion_admin(client, caja_h, admin_h):
     r = _precio(client, caja_h, v, "P02", 28990)
     assert r.status_code == 409 and "autorización" in r.json()["detail"]
     r = _precio(client, caja_h, v, "P02", 28990, autorizacion={"username": "admin", "pin": "9999"})
-    assert r.status_code == 401
+    assert r.status_code == 403
     r = _precio(
         client, caja_h, v, "P02", 28990, motivo="Cliente frecuente", autorizacion={"username": "admin", "pin": PIN_AUT}
     )
@@ -127,7 +127,23 @@ def test_pin_autorizacion_vencido(client, caja_h, admin_h, db_session):
     v = nueva_venta(client, caja_h)
     add(client, caja_h, v, id_producto="P02")
     r = _precio(client, caja_h, v, "P02", 1000, autorizacion={"username": "admin", "pin": PIN_AUT})
-    assert r.status_code == 401 and "venció" in r.json()["detail"]
+    assert r.status_code == 403 and "venció" in r.json()["detail"]
+
+
+def test_autorizacion_rechazada_no_invalida_la_sesion_del_cajero(client, caja_h, admin_h):
+    """Un PIN de administrador incorrecto rechaza el descuento (403), pero el cajero sigue con su sesión.
+
+    Con 401 el frontend interpretaba "sesión expirada" y cerraba la sesión del cajero.
+    """
+    from app.services import auth
+
+    v = nueva_venta(client, caja_h)
+    add(client, caja_h, v, id_producto="P02")
+    for _ in range(auth.MAX_INTENTOS + 1):  # incluye el bloqueo por demasiados intentos
+        r = _precio(client, caja_h, v, "P02", 20000, autorizacion={"username": "admin", "pin": "123456"})
+        assert r.status_code == 403, r.json()
+    assert "intentos" in r.json()["detail"]
+    assert client.get("/api/v1/caja/sesion", headers=caja_h).status_code == 200
 
 
 # --- Pago ------------------------------------------------------------------------------------

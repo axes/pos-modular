@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.errors import ConflictoRegla, NoAutorizado
+from app.errors import AutorizacionRechazada, ConflictoRegla, ErrorDominio, NoAutorizado
 from app.models import EstadoSucursal, Perfil, Sucursal, Terminal, TipoTerminal, Usuario
 from app.security import crear_token, hash_secreto, verificar_secreto
 from app.services import turnos
@@ -22,12 +22,12 @@ BLOQUEO_SEGUNDOS = 300
 _fallos: dict[str, list[float]] = {}
 
 
-def _verificar_bloqueo(clave: str) -> None:
+def _verificar_bloqueo(clave: str, error: type[ErrorDominio] = NoAutorizado) -> None:
     ahora = time.monotonic()
     recientes = [t for t in _fallos.get(clave, []) if ahora - t < BLOQUEO_SEGUNDOS]
     _fallos[clave] = recientes
     if len(recientes) >= MAX_INTENTOS:
-        raise NoAutorizado("Demasiados intentos fallidos. Espere unos minutos e intente nuevamente.")
+        raise error("Demasiados intentos fallidos. Espere unos minutos e intente nuevamente.")
 
 
 def _fallo(clave: str) -> None:
@@ -138,7 +138,7 @@ def definir_pin_autorizacion(db: Session, admin: Usuario, pin: str, horas: int |
 
 def verificar_autorizacion(db: Session, username: str, pin: str) -> Usuario:
     clave = f"autoriza:{username.lower()}"
-    _verificar_bloqueo(clave)
+    _verificar_bloqueo(clave, AutorizacionRechazada)
     u = _usuario(db, username)
     ok = (
         u is not None
@@ -156,7 +156,7 @@ def verificar_autorizacion(db: Session, username: str, pin: str) -> Usuario:
             and u.pin_autorizacion_vence
             and u.pin_autorizacion_vence <= datetime.now(timezone.utc)
         ):
-            raise NoAutorizado("El PIN de autorización venció; el administrador debe definir uno nuevo")
-        raise NoAutorizado("Autorización rechazada: usuario o PIN de administrador incorrectos")
+            raise AutorizacionRechazada("El PIN de autorización venció; el administrador debe definir uno nuevo")
+        raise AutorizacionRechazada("Autorización rechazada: usuario o PIN de administrador incorrectos")
     _fallos.pop(clave, None)
     return u
