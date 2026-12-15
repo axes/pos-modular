@@ -128,5 +128,6 @@ Sirve como insumo para actualizar los entregables de PEP801.
 
 ## D-029 · 2026-12-15 · Caja adaptada a móvil
 - **Decisión:** bajo 1024 px la pantalla de venta usa un encabezado compacto (botones con ícono y semáforo con puntos). El catálogo ocupa todo el alto con scroll y las categorías se desplazan horizontalmente. El carrito pasa a una barra inferior con unidades y total, que abre la venta en un panel a pantalla completa. Sobre 1024 px el diseño no cambia.
+- **Stock en las tarjetas:** bajo 640 px se muestra solo la cantidad, sin «Disponible» ni «Pocas». El color indica el estado: verde disponible, ámbar pocas unidades (según `umbral_pocas_unidades`) y rojo sin stock. El texto completo queda en el lector de pantalla.
 - **Lector en pantallas táctiles:** no se enfoca automáticamente, porque abriría el teclado en cada acción. El cajero toca el campo para escanear.
 - **Motivo:** en la demo de Railway vista en un teléfono, catálogo y carrito se repartían el alto y no se veía ningún producto. Evidencias: `evidencia/mvp/50-movil-catalogo.png`, `51-movil-venta.png` y `52-movil-pago.png`.
