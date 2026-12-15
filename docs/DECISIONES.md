@@ -114,7 +114,7 @@ Sirve como insumo para actualizar los entregables de PEP801.
 
 ## D-026 · 2026-12-09 · Interfaz de operación conectada y prototipo como demostración
 - **Decisión:** la interfaz detecta si hay servidor POS (`/health`). Con servidor muestra la caja en `/` y la administración en `/admin` (ingreso, sucursales y cajas, surtido y stock con carga Excel, productos, usuarios, ventas, integraciones e informe con exportación). Sin servidor (Vercel) muestra el prototipo de demostración. El servidor devuelve la interfaz para rutas como `/admin/...`.
-- **Caja:** PIN con teclado numérico, selección de sucursal y caja (recuerda la última del equipo), inicio de caja opcional, lector de código de barras siempre enfocado, descuento con autorización, cobro con tarjeta (código del voucher) o efectivo con vuelto, boleta con impresión térmica de 80 mm (timbre PDF417) y semáforo de conexiones. La venta en curso se recupera si se recarga la página.
+- **Caja:** PIN con teclado numérico, selección de sucursal y caja (recuerda la última del equipo), inicio de caja opcional, lector de código de barras siempre enfocado (en pantallas táctiles no se enfoca solo; ver D-029), descuento con autorización, cobro con tarjeta (código del voucher) o efectivo con vuelto, boleta con impresión térmica de 80 mm (timbre PDF417) y semáforo de conexiones. La venta en curso se recupera si se recarga la página.
 - **Pendiente de validar en terreno:** formato de impresión en la impresora térmica real y lectura del timbre PDF417.
 - **Documentos a ajustar:** capturas y descripción de la puesta en marcha (nuevas evidencias en `evidencia/mvp/`).
 
@@ -125,3 +125,8 @@ Sirve como insumo para actualizar los entregables de PEP801.
 ## D-028 · 2026-12-12 · Ambiente staging en Railway desde la rama `staging`
 - **Decisión:** la demo en Railway (plan Hobby) se despliega desde la rama `staging`, no desde `main`. Se publica con `git push origin main:staging` solo cuando una persona lo pide. Datos de demostración en el volumen `/data`, integraciones simuladas y PIN de cajeros de demostración se mantienen para que los usuarios de prueba hagan sus pruebas. Detalle en `docs/DESPLIEGUE_RAILWAY.md`.
 - **Motivo:** `main` puede recibir cambios sin publicarlos de inmediato a quienes están probando.
+
+## D-029 · 2026-12-15 · Caja adaptada a móvil
+- **Decisión:** bajo 1024 px la pantalla de venta usa un encabezado compacto (botones con ícono y semáforo con puntos). El catálogo ocupa todo el alto con scroll y las categorías se desplazan horizontalmente. El carrito pasa a una barra inferior con unidades y total, que abre la venta en un panel a pantalla completa. Sobre 1024 px el diseño no cambia.
+- **Lector en pantallas táctiles:** no se enfoca automáticamente, porque abriría el teclado en cada acción. El cajero toca el campo para escanear.
+- **Motivo:** en la demo de Railway vista en un teléfono, catálogo y carrito se repartían el alto y no se veía ningún producto. Evidencias: `evidencia/mvp/50-movil-catalogo.png`, `51-movil-venta.png` y `52-movil-pago.png`.
