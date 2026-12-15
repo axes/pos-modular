@@ -38,3 +38,8 @@ Credenciales de demostración: ver `README.md`.
 - Si una decisión cambia el diseño, agrega una entrada en `docs/DECISIONES.md` siguiendo el formato existente.
 - Interfaz, documentación y mensajes de commit **en español**.
 - No subir secretos ni datos locales: `.env`, `*.db`, `.jwt_secret` y `media/` están en `.gitignore`.
+
+## Despliegue (staging en Railway)
+- Railway despliega la rama **`staging`**. Publicar (`git push origin main:staging`) **solo si la persona lo pide**, después
+  de que el cambio esté en `main`. Pasos y verificación en `docs/DESPLIEGUE_RAILWAY.md`.
+- En staging no repetir inicios de sesión fallidos: 5 fallos bloquean al usuario 5 minutos.
