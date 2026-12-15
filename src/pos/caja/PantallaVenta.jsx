@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronUp, LayoutGrid, ListOrdered, LogOut, Lock, Pencil, ScanBarcode, Search, ShoppingCart, Trash2, X } from 'lucide-react'
+import { Camera, ChevronUp, LayoutGrid, ListOrdered, LogOut, Lock, Pencil, ScanBarcode, Search, ShoppingCart, Trash2, X } from 'lucide-react'
 import Logo from '../../components/Logo'
 import Button from '../../components/Button'
 import Badge from '../../components/Badge'
@@ -11,6 +11,7 @@ import ModalPago from './ModalPago'
 import Resultado from './Resultado'
 import VentasTurno from './VentasTurno'
 import CierreCaja from './CierreCaja'
+import EscanerCamara from './EscanerCamara'
 
 // En pantallas táctiles no se enfoca el lector automáticamente: abriría el teclado en cada acción.
 const TACTIL = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
@@ -25,7 +26,7 @@ export default function PantallaVenta({ ses, toast, onSalir, onCerrada }) {
   const [soloStock, setSoloStock] = useState(() => pref.get('solo_con_stock', true))
   const [venta, setVenta] = useState(null)
   const [ocupado, setOcupado] = useState(false)
-  const [modal, setModal] = useState(null) // precio | pago | ventas | cierre
+  const [modal, setModal] = useState(null) // precio | pago | ventas | cierre | camara
   const [lineaPrecio, setLineaPrecio] = useState(null)
   const [pagada, setPagada] = useState(null)
   const [verCarro, setVerCarro] = useState(false) // panel de venta en móvil
@@ -152,11 +153,17 @@ export default function PantallaVenta({ ses, toast, onSalir, onCerrada }) {
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por nombre, SKU o código"
                      className="h-12 w-full rounded-xl border-2 border-slate-200 bg-white pl-12 pr-4 outline-none focus:border-navy-500" />
             </label>
-            <form onSubmit={leerCodigo} className="relative">
+            <form onSubmit={leerCodigo} className="relative flex gap-2">
               <ScanBarcode className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-navy-700" />
               <input ref={codigoRef} name="codigo" autoFocus={!TACTIL} autoComplete="off" enterKeyHint="enter" placeholder="Escanear código de barras"
                      aria-label="Lector de código de barras"
-                     className="h-12 w-full rounded-xl border-2 border-dashed border-navy-300 bg-navy-50 pl-12 pr-4 outline-none focus:border-navy-600" />
+                     className="h-12 w-full min-w-0 rounded-xl border-2 border-dashed border-navy-300 bg-navy-50 pl-12 pr-4 outline-none focus:border-navy-600" />
+              {TACTIL && (
+                <button type="button" onClick={() => setModal('camara')} aria-label="Escanear con cámara" title="Escanear con cámara"
+                        className="grid size-12 shrink-0 place-items-center rounded-xl bg-navy-900 text-white active:bg-navy-700">
+                  <Camera className="size-6" />
+                </button>
+              )}
             </form>
           </div>
           <div className="scroll-thin -mx-3 flex items-center gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0" role="tablist">
@@ -291,6 +298,12 @@ export default function PantallaVenta({ ses, toast, onSalir, onCerrada }) {
                    onPagada={(v) => { setModal(null); setVerCarro(false); setPagada(v) }} />
       )}
       {modal === 'ventas' && <VentasTurno toast={toast} onCerrar={() => { setModal(null); enfocarLector() }} />}
+      {modal === 'camara' && <EscanerCamara onCodigo={async (codigo) => {
+        const v = await agregar({ codigo })
+        if (!v) return null
+        const p = catalogo?.find((x) => x.codigo_barras === codigo || x.sku === codigo)
+        return `${p?.nombre || codigo} agregado · Total ${pesos(v.total)}`
+      }} onCerrar={() => setModal(null)} />}
       {modal === 'cierre' && <CierreCaja onCerrar={() => { setModal(null); enfocarLector() }} onCerrada={onCerrada} />}
     </div>
   )

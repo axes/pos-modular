@@ -131,3 +131,9 @@ Sirve como insumo para actualizar los entregables de PEP801.
 - **Stock en las tarjetas:** bajo 640 px se muestra solo la cantidad, sin «Disponible» ni «Pocas». El color indica el estado: verde disponible, ámbar pocas unidades (según `umbral_pocas_unidades`) y rojo sin stock. El texto completo queda en el lector de pantalla.
 - **Lector en pantallas táctiles:** no se enfoca automáticamente, porque abriría el teclado en cada acción. El cajero toca el campo para escanear.
 - **Motivo:** en la demo de Railway vista en un teléfono, catálogo y carrito se repartían el alto y no se veía ningún producto. Evidencias: `evidencia/mvp/50-movil-catalogo.png`, `51-movil-venta.png` y `52-movil-pago.png`.
+
+## D-030 · 2026-12-15 · Lectura de códigos de barras con la cámara del teléfono
+- **Decisión:** en pantallas táctiles, junto al campo del lector aparece un botón de cámara. Abre la cámara trasera en pantalla completa y cada código leído se agrega a la venta, con vibración y el nombre del producto en pantalla. La cámara sigue abierta hasta tocar «Listo».
+- **Lector:** se usa el lector nativo del navegador cuando existe (Chrome en Android). Si no existe (Safari en iPhone), se usa un lector WebAssembly (`barcode-detector`/ZXing) incluido en la aplicación, de unos 420 kB comprimidos, que se descarga solo al abrir la cámara y funciona sin internet. Formatos: EAN-13, EAN-8, UPC-A, UPC-E, Code 128, Code 39 e ITF.
+- **Unidades:** mantener el producto frente a la cámara no suma unidades. Un código se vuelve a agregar solo después de haber estado 1,5 s fuera de la vista.
+- **Restricción:** los navegadores solo permiten la cámara con HTTPS (o `localhost`). Funciona en Railway. En el servidor local por `http://IP:8000` la cámara no está disponible y el botón lo explica. Para eventos se mantiene el lector USB o Bluetooth, o habría que servir la caja por HTTPS en la red local (pendiente).
