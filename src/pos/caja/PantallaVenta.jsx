@@ -195,7 +195,12 @@ export default function PantallaVenta({ ses, toast, onSalir, onCerrada }) {
                               {p.precio_evento !== null && <div className="text-xs text-slate-400 line-through">{pesos(p.precio_normal)}</div>}
                               <div className="text-lg font-bold text-navy-900">{pesos(p.precio)}</div>
                             </div>
-                            <Badge tone={tono}>{texto} · {p.stock}</Badge>
+                            <span title={`${texto}: ${p.stock}`} aria-label={`${texto}: ${p.stock} unidades`}>
+                              <Badge tone={tono} className="tabular-nums max-sm:min-w-9 max-sm:justify-center max-sm:text-sm">
+                                <span className="sm:hidden" aria-hidden="true">{p.stock}</span>
+                                <span className="hidden sm:inline" aria-hidden="true">{texto} · {p.stock}</span>
+                              </Badge>
+                            </span>
                           </div>
                         </div>
                       </button>
