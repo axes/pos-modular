@@ -117,3 +117,11 @@ Sirve como insumo para actualizar los entregables de PEP801.
 - **Caja:** PIN con teclado numérico, selección de sucursal y caja (recuerda la última del equipo), inicio de caja opcional, lector de código de barras siempre enfocado, descuento con autorización, cobro con tarjeta (código del voucher) o efectivo con vuelto, boleta con impresión térmica de 80 mm (timbre PDF417) y semáforo de conexiones. La venta en curso se recupera si se recarga la página.
 - **Pendiente de validar en terreno:** formato de impresión en la impresora térmica real y lectura del timbre PDF417.
 - **Documentos a ajustar:** capturas y descripción de la puesta en marcha (nuevas evidencias en `evidencia/mvp/`).
+
+## D-027 · 2026-12-12 · Autorización rechazada responde 403, no 401
+- **Decisión:** cuando falla la autorización de un tercero (usuario o PIN de administrador incorrecto, PIN vencido o bloqueo por intentos al autorizar un descuento) la API responde **403** (`AutorizacionRechazada`). El **401** queda reservado para la sesión de quien hace la petición (token ausente, inválido o vencido, y login fallido).
+- **Motivo:** la interfaz interpreta todo 401 como sesión expirada y cierra la sesión. Con 401, un PIN de administrador mal escrito expulsaba al cajero de su caja (PR #2).
+
+## D-028 · 2026-12-12 · Ambiente staging en Railway desde la rama `staging`
+- **Decisión:** la demo en Railway (plan Hobby) se despliega desde la rama `staging`, no desde `main`. Se publica con `git push origin main:staging` solo cuando una persona lo pide. Datos de demostración en el volumen `/data`, integraciones simuladas y PIN de cajeros de demostración se mantienen para que los usuarios de prueba hagan sus pruebas. Detalle en `docs/DESPLIEGUE_RAILWAY.md`.
+- **Motivo:** `main` puede recibir cambios sin publicarlos de inmediato a quienes están probando.
