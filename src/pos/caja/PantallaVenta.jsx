@@ -191,7 +191,7 @@ export default function PantallaVenta({ ses, toast, onSalir, onCerrada }) {
                     const [tono, texto] = DISP[p.disponibilidad]
                     return (
                       <button key={p.id_producto} onClick={() => agregar({ id_producto: p.id_producto })} disabled={ocupado}
-                              className={`relative overflow-hidden rounded-2xl border-2 bg-white text-left transition hover:shadow-md active:scale-[0.98] ${enCarro[p.id_producto] ? 'border-navy-600' : 'border-slate-200'}`}>
+                              className={`relative flex flex-col justify-start overflow-hidden rounded-2xl border-2 bg-white text-left transition hover:shadow-md active:scale-[0.98] ${enCarro[p.id_producto] ? 'border-navy-600' : 'border-slate-200'}`}>
                         <Miniatura p={p} className="h-24 w-full sm:h-28" icono="size-12" />
                         {enCarro[p.id_producto] && <span className="absolute right-2 top-2 grid size-8 place-items-center rounded-full bg-navy-900 text-sm font-bold text-white">{enCarro[p.id_producto]}</span>}
                         <div className="space-y-1 p-2.5 sm:p-3">
@@ -199,7 +199,10 @@ export default function PantallaVenta({ ses, toast, onSalir, onCerrada }) {
                           <div className="text-xs text-slate-500">{p.sku}</div>
                           <div className="flex flex-wrap items-end justify-between gap-x-2 gap-y-1">
                             <div>
-                              {p.precio_evento !== null && <div className="text-xs text-slate-400 line-through">{pesos(p.precio_normal)}</div>}
+                              {/* La línea del precio normal se reserva siempre para que todas las tarjetas midan lo mismo. */}
+                              <div className={`h-4 text-xs leading-4 text-slate-400 ${p.precio_evento !== null ? 'line-through' : 'invisible'}`} aria-hidden={p.precio_evento === null}>
+                                {p.precio_evento !== null ? pesos(p.precio_normal) : '\u00a0'}
+                              </div>
                               <div className="text-lg font-bold text-navy-900">{pesos(p.precio)}</div>
                             </div>
                             <span title={`${texto}: ${p.stock}`} aria-label={`${texto}: ${p.stock} unidades`}>
