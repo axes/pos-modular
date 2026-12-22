@@ -19,8 +19,12 @@ npm install && npm run build            # interfaz
 cd backend
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
+python -m app init --demo               # base de datos y datos de demostración (solo la primera vez)
 python -m app                           # http://localhost:8000  (caja)  ·  /admin  ·  /docs (API)
 ```
+
+Para una instalación real (sin datos de ejemplo) use `./instalar.sh` (Linux/macOS/WSL) o `instalar.ps1` (Windows):
+compila la interfaz, instala dependencias y crea el primer administrador. Detalle en [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md).
 
 Credenciales de demostración: administrador `admin` / `admin1234`; cajeros `cajero1` (PIN `1234`) y
 `cajero2` (PIN `5678`). Antes de autorizar descuentos, el administrador define su PIN de autorización en `/admin`.

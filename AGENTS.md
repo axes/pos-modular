@@ -18,7 +18,9 @@ python3 -m venv .venv && source .venv/bin/activate   # o: uv venv && uv pip inst
 pip install -r requirements-dev.txt
 ruff check .          # lint (debe quedar limpio)
 pytest                # pruebas (deben pasar todas)
+python -m app init --demo   # primera vez: base de datos con datos de demostración
 python -m app         # servidor en :8000 (caja en /, admin en /admin, API en /docs)
+alembic revision --autogenerate -m "..."   # si cambias app/models.py (revisa y sube la migración)
 
 # Frontend (desde la raíz)
 npm ci

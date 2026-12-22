@@ -13,17 +13,30 @@ cd backend
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
-cp .env.example .env               # opcional
+python -m app init --demo          # crea la base, aplica migraciones y carga datos de demostración (una vez)
 uvicorn app.main:app --reload      # desarrollo: http://localhost:8000
 python -m app                      # red local: escucha en 0.0.0.0 y muestra la IP para otros terminales
 ```
+
+Comandos del servidor (desde `backend/`):
+
+| Comando | Qué hace |
+|---|---|
+| `python -m app` | Inicia el servidor (aplica migraciones pendientes al arrancar). |
+| `python -m app init` | Instalación nueva: crea `.env` desde `.env.example` si falta, prepara la base y pide el primer administrador. Sin datos de demostración. |
+| `python -m app init --demo` | Igual, pero carga la sucursal, productos y usuarios de demostración. |
+| `python -m app init --usuario U --password P` | Crea el administrador sin preguntas (para scripts). |
+| `python -m app migrar` | Actualiza el esquema de la base a la última versión. |
+| `python -m app respaldo [--destino DIR]` | Crea `respaldos/respaldo-pos-AAAAMMDD-HHMMSS.zip` con la base y las imágenes, aunque el servidor esté vendiendo. |
 
 Si existe `../dist` (frontend compilado con `npm run build`), el servidor también publica la interfaz en `/`.
 Guía de operación en red local: [`docs/DESPLIEGUE.md`](../docs/DESPLIEGUE.md).
 
 - Documentación interactiva (OpenAPI): http://localhost:8000/docs
-- Al iniciar se crean las tablas en SQLite (`pos.db`) y se cargan los datos de demostración.
-- **Si actualizas desde una versión anterior, borra `pos.db`**: el modelo cambió y aún no hay migraciones.
+- El esquema se administra con **Alembic** (`migrations/`). Al iniciar se aplican las migraciones pendientes; una base creada
+  con una versión anterior (sin migraciones) se reconoce y se actualiza sin perder datos.
+- Tras cambiar `app/models.py`: `alembic revision --autogenerate -m "descripcion"`, revisar el archivo generado en
+  `migrations/versions/` y subirlo junto al cambio. La prueba `test_migraciones_crean_el_esquema_de_los_modelos` falla si falta.
 
 ## Pruebas y calidad
 
@@ -64,7 +77,8 @@ Si el sistema registra menos stock que el físico, la sucursal puede permitir ve
 | Administrador | `admin` | `admin1234` (`POS_ADMIN_PASSWORD`). Debe definir su PIN de autorización en `/admin/yo/pin-autorizacion`. |
 | Cajero | `cajero1` / `cajero2` | PIN `1234` / `5678` |
 
-**En producción usar `POS_SEED_ON_STARTUP=false`.**
+Se cargan con `python -m app init --demo` o con `POS_SEED_ON_STARTUP=true` (solo demostraciones, como Railway).
+En una instalación real se usa `python -m app init`, que no crea datos de ejemplo.
 
 ## Integraciones (Blueline y Softland)
 
@@ -103,7 +117,8 @@ app/
   worker.py      cola en segundo plano (boletas pendientes y Softland)
   integraciones/ Blueline, Softland, cálculo de neto/IVA y semáforo de conexiones
   deps.py        sesión de base de datos y usuario autenticado por rol
-  __main__.py    arranque en red local (python -m app)
+  __main__.py    comandos: servidor, init, migrar, respaldo (python -m app …)
+  migraciones.py aplica las migraciones de Alembic (migrations/)
   errors.py      errores de dominio
   config.py      configuración por variables de entorno (prefijo POS_)
   db.py          motor y sesión SQLAlchemy

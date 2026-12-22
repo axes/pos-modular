@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -5,28 +6,33 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import select
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import models  # noqa: F401  (registra las tablas)
 from app.config import settings
-from app.db import Base, SessionLocal, engine
+from app.db import SessionLocal, engine
 from app.errors import ErrorDominio
+from app.migraciones import actualizar
+from app.models import Perfil, Usuario
 from app.routers import admin_catalogo, admin_org, admin_ventas, auth, caja, estado, health, productos
 from app.seed import seed
 from app.services.catalogo import media_dir
 from app.worker import cola
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
+log = logging.getLogger("pos")
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    # Desarrollo: crea tablas y carga datos de demostración.
-    # Las migraciones (Alembic) llegan en un incremento posterior.
-    Base.metadata.create_all(engine)
-    if settings.seed_on_startup:
-        with SessionLocal() as db:
+    # El esquema se actualiza con las migraciones pendientes (Alembic) en cada inicio.
+    actualizar(engine)
+    with SessionLocal() as db:
+        if settings.seed_on_startup:
             seed(db)
+        if not db.scalar(select(Usuario.id_usuario).where(Usuario.perfil == Perfil.administrador).limit(1)):
+            log.warning("No hay administradores. Ejecute `python -m app init` (o `python -m app init --demo`).")
     cola.iniciar()
     yield
     cola.detener()

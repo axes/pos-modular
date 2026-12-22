@@ -11,7 +11,7 @@ class Settings(BaseSettings):
 
     app_name: str = "POS Modular API"
     database_url: str = "sqlite:///./pos.db"
-    seed_on_startup: bool = True
+    seed_on_startup: bool = False  # True solo en demostraciones: carga datos de ejemplo si la base está vacía
     cors_origins: list[str] = ["http://localhost:5173", "http://localhost:4173"]
     frontend_dist: str = "../dist"
     media_dir: str = "./media"  # imágenes de productos subidas por administración

@@ -24,6 +24,8 @@ WORKDIR /app/backend
 COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/app ./app
+COPY backend/migrations ./migrations
+COPY backend/alembic.ini ./
 COPY --from=interfaz /src/dist /app/dist
 RUN mkdir -p /data
 EXPOSE 8000
