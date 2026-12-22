@@ -84,6 +84,20 @@ class EmailIn(BaseModel):
 
 class AnularIn(BaseModel):
     motivo: str = Field(min_length=5, max_length=300)
+    devolver_stock: bool = Field(description="True: los productos vuelven al stock. False: se dan por perdidos")
+    pin_autorizacion: str = Field(pattern=r"^\d{4,6}$", description="PIN de autorización vigente del administrador")
+    folio_nota_credito: int | None = Field(
+        default=None, gt=0, description="Obligatorio si la venta tiene boleta emitida: folio de la nota de crédito"
+    )
+
+
+class AnulacionOut(BaseModel):
+    motivo: str | None
+    fecha: FechaHora | None
+    por: str | None
+    folio_nota_credito: int | None
+    folio_boleta: int | None
+    stock_devuelto: bool | None
 
 
 class RevisionIn(BaseModel):
@@ -171,6 +185,7 @@ class VentaOut(BaseModel):
     observacion_revisada: bool
     nota_revision: str | None
     motivo_anulacion: str | None
+    anulacion: AnulacionOut | None
     pago: PagoOut | None
     documento: DocumentoOut | None
     integraciones: IntegracionesOut

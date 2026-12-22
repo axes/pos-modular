@@ -42,10 +42,21 @@ def obtener_venta(id_venta: int, db: DB):
 
 
 @router.post(
-    "/ventas/{id_venta}/anular", response_model=VentaOut, summary="Anular venta pagada sin boleta (repone stock)"
+    "/ventas/{id_venta}/anular",
+    response_model=VentaOut,
+    summary="Anular una venta pagada por el total (PIN de autorización; nota de crédito si tiene boleta)",
 )
 def anular_venta(id_venta: int, datos: AnularIn, db: DB, admin: Admin):
-    return ventas.venta_a_dict(ventas.anular(db, id_venta, datos.motivo, admin))
+    v, avisos = ventas.anular(
+        db,
+        id_venta,
+        datos.motivo,
+        admin,
+        devolver_stock=datos.devolver_stock,
+        pin_autorizacion=datos.pin_autorizacion,
+        folio_nota_credito=datos.folio_nota_credito,
+    )
+    return ventas.venta_a_dict(v, avisos)
 
 
 @router.post(

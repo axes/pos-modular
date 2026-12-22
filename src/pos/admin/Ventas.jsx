@@ -30,7 +30,6 @@ function Detalle({ id, onCerrar, toast, onCambio }) {
   const [actual, setActual] = useState(null)
   const v = actual?.id_venta === id ? actual : cargada
   const alCambiar = (nv) => { setActual(nv); onCambio() }
-  const [motivo, setMotivo] = useState('')
   const [nota, setNota] = useState('')
   const [error, setError] = useState(null)
   const accion = async (fn, ok) => {
@@ -65,7 +64,16 @@ function Detalle({ id, onCerrar, toast, onCambio }) {
                 ) : <PasosIntegracion venta={v} area="admin" onVenta={alCambiar} toast={toast} />}
               </div>
             )}
-            {v.motivo_anulacion && <Alerta tono="error">Anulada: {v.motivo_anulacion}</Alerta>}
+            {v.anulacion && (
+              <div className="space-y-1 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+                <p className="font-bold">Venta anulada por el total</p>
+                <p>Motivo: {v.anulacion.motivo}</p>
+                {v.anulacion.folio_nota_credito && <p>Nota de crédito N° {v.anulacion.folio_nota_credito}{v.anulacion.folio_boleta ? ` (anula la boleta N° ${v.anulacion.folio_boleta})` : ''}</p>}
+                <p>Stock: {v.anulacion.stock_devuelto ? 'productos devueltos al stock' : 'productos no devueltos (registrados como pérdida)'}</p>
+                <p className="text-red-800/80">{v.anulacion.por} · {fechaHora(v.anulacion.fecha)}</p>
+              </div>
+            )}
+            {v.advertencias?.map((a) => <Alerta key={a} tono="aviso">{a}</Alerta>)}
             {v.observacion && (
               <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4">
                 <p className="text-sm text-amber-900">{v.observacion}</p>
@@ -75,18 +83,63 @@ function Detalle({ id, onCerrar, toast, onCambio }) {
                 )}
               </div>
             )}
-            {v.estado === 'pagada' && v.documento?.estado !== 'emitido' && (
-              <div className="space-y-2 border-t border-slate-200 pt-4">
-                <Campo label="Anular venta (repone stock)"><Textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo (mín. 5 caracteres)" /></Campo>
-                <Button variant="danger" disabled={motivo.trim().length < 5} onClick={() => window.confirm('¿Anular esta venta?') && accion(() => api('admin', `/admin/ventas/${id}/anular`, { method: 'POST', body: { motivo } }), 'Venta anulada')}>Anular venta</Button>
-              </div>
-            )}
+            {v.estado === 'pagada' && <FormAnular v={v} onAnulada={(nv) => { setActual(nv); onCambio(); toast(`Venta ${nv.numero} anulada`) }} />}
             <Alerta tono="error">{error}</Alerta>
             <Button variant="outline" className="w-full" onClick={onCerrar}>Cerrar</Button>
           </>
         )}
       </div>
     </Modal>
+  )
+}
+
+// Anulación por el total. Con boleta emitida exige el folio de la nota de crédito.
+function FormAnular({ v, onAnulada }) {
+  const [abierto, setAbierto] = useState(false)
+  const [f, setF] = useState({ motivo: '', devolver: '', nc: '', pin: '' })
+  const [error, setError] = useState(null)
+  const [enviando, setEnviando] = useState(false)
+  const conBoleta = v.documento?.estado === 'emitido'
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  const valido = f.motivo.trim().length >= 5 && f.devolver !== '' && /^\d{4,6}$/.test(f.pin) && (!conBoleta || Number(f.nc) > 0)
+  const enviar = async () => {
+    setError(null)
+    setEnviando(true)
+    try {
+      onAnulada(await api('admin', `/admin/ventas/${v.id_venta}/anular`, {
+        method: 'POST',
+        body: { motivo: f.motivo.trim(), devolver_stock: f.devolver === 'si', pin_autorizacion: f.pin, folio_nota_credito: conBoleta ? Number(f.nc) : null },
+      }))
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setEnviando(false)
+    }
+  }
+  if (!abierto) return <Button variant="outline" className="w-full border-red-200 text-red-700 hover:bg-red-50" onClick={() => setAbierto(true)}>Anular venta…</Button>
+  return (
+    <div className="space-y-3 rounded-xl border-2 border-red-200 p-4">
+      <h3 className="font-bold text-red-800">Anular venta por el total ({pesos(v.total)})</h3>
+      {conBoleta && <Alerta tono="aviso">La venta tiene la boleta N° {v.documento.folio}. Emita la nota de crédito en el sistema tributario e indique su folio.</Alerta>}
+      <Campo label="Motivo"><Textarea value={f.motivo} onChange={set('motivo')} placeholder="Mínimo 5 caracteres" /></Campo>
+      <fieldset className="space-y-1.5">
+        <legend className="mb-1 text-sm font-semibold text-slate-700">¿Los productos vuelven al stock?</legend>
+        {[['si', 'Sí, vuelven al stock'], ['no', 'No, se registran como pérdida']].map(([val, txt]) => (
+          <label key={val} className="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 has-[:checked]:border-navy-600 has-[:checked]:bg-navy-50">
+            <input type="radio" name="devolver" value={val} checked={f.devolver === val} onChange={set('devolver')} /> {txt}
+          </label>
+        ))}
+      </fieldset>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {conBoleta && <Campo label="Folio de la nota de crédito"><Input inputMode="numeric" value={f.nc} onChange={(e) => setF({ ...f, nc: e.target.value.replace(/\D/g, '') })} /></Campo>}
+        <Campo label="Su PIN de autorización"><Input type="password" inputMode="numeric" autoComplete="off" maxLength={6} value={f.pin} onChange={(e) => setF({ ...f, pin: e.target.value.replace(/\D/g, '') })} /></Campo>
+      </div>
+      <Alerta tono="error">{error}</Alerta>
+      <div className="flex gap-2">
+        <Button variant="outline" onClick={() => setAbierto(false)}>Cancelar</Button>
+        <Button variant="danger" className="flex-1" disabled={!valido || enviando} onClick={enviar}>{enviando ? 'Anulando…' : 'Confirmar anulación'}</Button>
+      </div>
+    </div>
   )
 }
 

@@ -100,6 +100,10 @@ def procesar_documento(db: Session, id_documento: int) -> None:
     doc = db.get(DocumentoTributario, id_documento)
     db.refresh(doc)
     venta = ventas.obtener(db, doc.id_venta)
+    if venta.estado != EstadoVenta.pagada:
+        doc.en_proceso = False
+        db.commit()
+        return
     try:
         neto, iva, lineas = calcular(venta)
         fecha = a_local(venta.fecha_hora).date()
@@ -196,6 +200,10 @@ def procesar_erp(db: Session, id_sync: int) -> None:
     sync = db.get(SincronizacionERP, id_sync)
     db.refresh(sync)
     venta = ventas.obtener(db, sync.id_venta)
+    if venta.estado != EstadoVenta.pagada:  # anulada mientras estaba en cola
+        sync.en_proceso = False
+        db.commit()
+        return
     try:
         payload = payload_softland(db, venta, venta.documento)
         sync.payload = json.dumps(payload, ensure_ascii=False)
@@ -227,6 +235,10 @@ def procesar_email(db: Session, id_envio: int) -> None:
     envio = db.get(EnvioEmail, id_envio)
     db.refresh(envio)
     venta = ventas.obtener(db, envio.id_venta)
+    if venta.estado != EstadoVenta.pagada:
+        envio.en_proceso = False
+        db.commit()
+        return
     try:
         doc = venta.documento
         pdf = boleta_pdf.generar(venta, doc)

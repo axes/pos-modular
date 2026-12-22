@@ -1,10 +1,10 @@
 """Comandos del POS.
 
-    python -m app              inicia el servidor en la red local
-    python -m app init         prepara una instalación nueva (base de datos y primer administrador)
-    python -m app init --demo  igual, pero con los datos de demostración
-    python -m app migrar       actualiza el esquema de la base de datos
-    python -m app respaldo     copia la base de datos y las imágenes a un .zip
+python -m app              inicia el servidor en la red local
+python -m app init         prepara una instalación nueva (base de datos y primer administrador)
+python -m app init --demo  igual, pero con los datos de demostración
+python -m app migrar       actualiza el esquema de la base de datos
+python -m app respaldo     copia la base de datos y las imágenes a un .zip
 """
 
 import argparse

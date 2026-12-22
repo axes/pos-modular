@@ -108,6 +108,7 @@ class EstadoEmision(str, enum.Enum):
     folio_asignado = "folio_asignado"  # folio obtenido; falta generar el TED (se reintenta con el mismo folio)
     emitido = "emitido"
     error = "error"
+    anulado = "anulado"  # venta anulada antes de emitir: el folio asignado queda registrado y no se reintenta
 
 
 class EstadoSync(str, enum.Enum):
@@ -306,6 +307,11 @@ class Venta(Base):
     nota_revision: Mapped[str | None] = mapped_column(String(500))
     motivo_anulacion: Mapped[str | None] = mapped_column(String(300))
     id_usuario_anulacion: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id_usuario"))
+    fecha_anulacion: Mapped[datetime | None] = mapped_column(UTC())
+    folio_nota_credito: Mapped[int | None] = mapped_column(
+        Integer, unique=True, index=True
+    )  # NC emitida en el sistema tributario
+    stock_devuelto: Mapped[bool | None] = mapped_column()  # al anular: True repone stock, False lo da por perdido
 
     detalles: Mapped[list["DetalleVenta"]] = relationship(
         back_populates="venta", cascade="all, delete-orphan", order_by="DetalleVenta.id_detalle"
@@ -316,6 +322,7 @@ class Venta(Base):
     envio_email: Mapped["EnvioEmail | None"] = relationship(back_populates="venta", uselist=False)
     terminal: Mapped[Terminal] = relationship()
     usuario: Mapped[Usuario | None] = relationship(foreign_keys=[id_usuario])
+    anulada_por: Mapped[Usuario | None] = relationship(foreign_keys=[id_usuario_anulacion])
 
 
 class DetalleVenta(Base):
