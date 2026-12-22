@@ -143,3 +143,10 @@ Sirve como insumo para actualizar los entregables de PEP801.
 - **Instalación:** `instalar.sh` / `instalar.ps1` compilan la interfaz, instalan dependencias y ejecutan `python -m app init`, que copia `.env.example` a `.env` si falta y crea el primer administrador. Ya no se cargan datos de demostración por defecto (`POS_SEED_ON_STARTUP=false`). La demo se obtiene con `python -m app init --demo` o con la variable en `true`.
 - **Respaldo:** `python -m app respaldo` genera un .zip con una copia consistente de la base (API de respaldo de SQLite) y las imágenes, sin detener el servidor.
 - **Motivo:** dejar una instalación reproducible para cualquier cliente y poder cambiar el modelo sin borrar datos reales.
+
+## D-032 · 2026-12-22 · Boleta en PDF, envío por email y estado por paso
+- **Decisión:** el flujo posterior al pago tiene tres pasos con estado propio: boleta (Blueline), registro en Softland y email al cliente (nuevo, tabla `envios_email`). Softland y email dependen solo de la boleta emitida; uno no espera al otro.
+- **Reintentos:** se puede reintentar un paso o el flujo completo, desde la caja (ventas de su caja) o desde `/admin`. Es idempotente: un paso completado no se repite, la boleta reutiliza el folio ya asignado y la cola sigue reintentando lo pendiente. Al iniciar el servidor se liberan pasos que quedaron tomados.
+- **Email:** lo envía el POS por SMTP (`POS_SMTP_*`) con la boleta en PDF adjunta. Sin servidor configurado queda simulado. El email puede agregarse o corregirse después de emitir y se reenvía.
+- **Impresión:** la impresora térmica se simula con un PDF de 80 mm generado en el servidor (`fpdf2`, timbre con `pdf417gen`). Reemplaza la impresión HTML del navegador, que se retira junto con la dependencia `bwip-js`.
+- **Riesgo conocido:** la API de Softland no recibe clave de idempotencia; si se pierde la respuesta de un envío exitoso, reintentar podría duplicar el registro.

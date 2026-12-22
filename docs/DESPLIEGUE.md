@@ -121,9 +121,26 @@ Para respaldar, detener el servidor y copiar `pos.db`. No subir `pos.db` ni `.jw
 
 ## Integraciones
 
-Completar en `backend/.env` las variables `POS_BLUELINE_*`, `POS_DTE_*`, `POS_SOFTLAND_*` y `POS_ERP_*`
-(ver `backend/.env.example`). Mientras estén vacías, las integraciones funcionan en modo simulado.
+Completar en `backend/.env` las variables `POS_BLUELINE_*`, `POS_DTE_*`, `POS_SOFTLAND_*`, `POS_ERP_*` y `POS_SMTP_*`
+(ver `backend/.env.example`). Mientras estén vacías, cada integración funciona en modo simulado.
 Usar endpoints `https` en producción cuando el proveedor lo permita.
+
+Después del pago, al generar la boleta se ejecutan tres pasos, cada uno con su estado:
+
+| Paso | Qué hace | Depende de |
+|---|---|---|
+| Boleta (Blueline) | Pide folio y timbre (TED). El folio se guarda apenas se obtiene. | — |
+| Softland | Envía la venta con el folio a la API del ERP. | Boleta emitida |
+| Email | Envía la boleta en PDF al email del cliente (solo si se registró uno). | Boleta emitida |
+
+- Si un paso falla, los demás siguen y el paso queda en la cola, que lo reintenta automáticamente.
+- En la caja (pantalla de la venta pagada o *Ventas del turno*) y en `/admin` → *Ventas e integraciones* se ve el estado
+  de cada paso y se puede reintentar **un paso** o **el flujo completo**. Un paso ya completado no se repite.
+- El email del cliente se puede agregar o corregir después; al hacerlo se reenvía la boleta.
+- La impresión térmica se simula con el **PDF de 80 mm** de la boleta (botón *Imprimir boleta*).
+- Si el servidor se detiene a mitad de un envío, al iniciar se libera ese paso para reintentarlo.
+- Softland no recibe una clave de idempotencia: si una respuesta se pierde después de que el ERP registró la venta,
+  reintentar podría duplicarla. Revisar en Softland antes de reintentar un envío con error de tiempo de espera.
 
 ## Primer uso en producción
 

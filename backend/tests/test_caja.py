@@ -218,7 +218,11 @@ def test_generar_boleta_simulada_y_envio_erp(client, caja_h, admin_h):
     assert d["neto"] == 25202 and d["iva"] == 4788  # 29.990 / 1,19
     venta = client.get(f"/api/v1/admin/ventas/{v['id_venta']}", headers=admin_h).json()
     assert venta["email_cliente"] == "cliente@example.com"
-    assert client.get("/api/v1/admin/integraciones/pendientes", headers=admin_h).json() == {"boletas": [], "erp": []}
+    assert client.get("/api/v1/admin/integraciones/pendientes", headers=admin_h).json() == {
+        "boletas": [],
+        "erp": [],
+        "email": [],
+    }
 
 
 def test_no_boleta_sin_pagar(client, caja_h):

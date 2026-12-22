@@ -19,6 +19,7 @@ class Servidor:
         self.llamadas = []
         self.fallar_ted = 0
         self.sin_red = False
+        self.fallar_softland = 0
         self.folio = 61948
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -47,6 +48,9 @@ class Servidor:
                 },
             )
         if request.url.path == "/softland":
+            if self.fallar_softland:
+                self.fallar_softland -= 1
+                return httpx.Response(500, text="Error interno de prueba")
             return httpx.Response(200, json={"ok": True})
         return httpx.Response(404)
 
@@ -104,7 +108,11 @@ def test_boleta_y_softland_flujo_completo(client, caja_h, admin_h, srv):
     assert body["folio"] == 61949 and body["total"] == 43970 and body["neto_afecto"] == 36950 and body["iva"] == 7020
     assert body["cod_bodega"] == "EVE" and body["fecha"].endswith("T00:00:00")
     assert [p["cod_prod"] for p in body["productos"]] == ["JM-1002", "JM-5002"]
-    assert client.get("/api/v1/admin/integraciones/pendientes", headers=admin_h).json() == {"boletas": [], "erp": []}
+    assert client.get("/api/v1/admin/integraciones/pendientes", headers=admin_h).json() == {
+        "boletas": [],
+        "erp": [],
+        "email": [],
+    }
 
 
 def test_si_falla_el_ted_se_reintenta_con_el_mismo_folio(client, caja_h, admin_h, srv):
@@ -117,7 +125,7 @@ def test_si_falla_el_ted_se_reintenta_con_el_mismo_folio(client, caja_h, admin_h
     r = client.post(f"/api/v1/admin/ventas/{v['id_venta']}/integraciones/reintentar", headers=admin_h).json()
     assert r["documento"]["estado"] == "emitido" and r["documento"]["folio"] == 61949
     assert len(srv.de("/folio")) == 1 and len(srv.de("/ted")) == 2  # no se consumió otro folio
-    assert r["erp"]["estado"] == "enviado"
+    assert r["integraciones"]["softland"]["estado"] == "ok"
 
 
 def test_sin_internet_queda_en_cola_y_se_procesa_despues(client, caja_h, admin_h, srv):

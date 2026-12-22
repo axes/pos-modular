@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query, Response
 
 from app.deps import DB, Admin, admin_actual
 from app.models import EstadoTurno, EstadoVenta
-from app.schemas.venta import AnularIn, ReporteOut, RevisionIn, TurnoOut, VentaOut
+from app.schemas.venta import AnularIn, EmailIn, ReintentoOut, ReporteOut, RevisionIn, TurnoOut, VentaOut
 from app.services import documentos, reportes, turnos, ventas
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin · ventas e informes"], dependencies=[Depends(admin_actual)])
@@ -65,9 +65,43 @@ def procesar(db: DB):
     return documentos.procesar_cola(db)
 
 
-@router.post("/ventas/{id_venta}/integraciones/reintentar", summary="Reintentar boleta y envío a Softland de una venta")
-def reintentar(id_venta: int, db: DB):
-    return documentos.reintentar_venta(db, id_venta)
+Paso = Annotated[str, Query(pattern="^(todos|boleta|softland|email)$", description="Flujo completo o un paso")]
+
+
+@router.post(
+    "/ventas/{id_venta}/integraciones/reintentar",
+    response_model=ReintentoOut,
+    summary="Reintentar el flujo (boleta → Softland → email) o un paso; los pasos completados no se repiten",
+)
+def reintentar(id_venta: int, db: DB, paso: Paso = "todos"):
+    return _reintento(db, id_venta, paso)
+
+
+def _reintento(db, id_venta: int, paso: str) -> dict:
+    integraciones = documentos.reintentar(db, id_venta, paso)
+    return {
+        "integraciones": integraciones,
+        "documento": ventas.documento_a_dict(ventas.obtener(db, id_venta).documento),
+    }
+
+
+@router.post("/ventas/{id_venta}/email", response_model=VentaOut, summary="Registrar o corregir el email y (re)enviar")
+def email(id_venta: int, datos: EmailIn, db: DB):
+    v = ventas.obtener(db, id_venta)
+    documentos.cambiar_email(db, v, datos.email_cliente)
+    return ventas.venta_a_dict(ventas.obtener(db, id_venta))
+
+
+@router.get("/ventas/{id_venta}/boleta.pdf", summary="Boleta en PDF (impresión simulada)")
+def boleta_admin_pdf(id_venta: int, db: DB):
+    return _pdf(ventas.obtener(db, id_venta))
+
+
+def _pdf(v) -> Response:
+    contenido, nombre = documentos.pdf_boleta(v)
+    return Response(
+        contenido, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{nombre}"'}
+    )
 
 
 @router.get("/sucursales/{id_sucursal}/reporte", response_model=ReporteOut, summary="Informe del evento (dashboard)")

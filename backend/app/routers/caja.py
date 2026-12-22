@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Query, Response, status
 
 from app.config import settings
 from app.deps import DB, Cajero
@@ -15,8 +15,10 @@ from app.schemas.venta import (
     CantidadIn,
     CerrarTurnoIn,
     DocumentoOut,
+    EmailIn,
     PagoIn,
     PrecioIn,
+    ReintentoOut,
     TurnoOut,
     VentaOut,
 )
@@ -142,3 +144,37 @@ def generar_boleta(id_venta: int, datos: BoletaIn, s: Cajero, db: DB):
 @router.get("/ventas/{id_venta}/boleta", response_model=DocumentoOut | None, summary="Estado de la boleta")
 def estado_boleta(id_venta: int, s: Cajero, db: DB):
     return ventas.documento_a_dict(ventas.obtener_de_cajero(db, s, id_venta).documento)
+
+
+@router.get("/ventas/{id_venta}/boleta.pdf", summary="Boleta en PDF (impresión simulada)")
+def boleta_pdf(id_venta: int, s: Cajero, db: DB) -> Response:
+    contenido, nombre = documentos.pdf_boleta(ventas.obtener_de_cajero(db, s, id_venta))
+    return Response(
+        contenido, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{nombre}"'}
+    )
+
+
+@router.post("/ventas/{id_venta}/email", response_model=VentaOut, summary="Registrar o corregir el email y (re)enviar")
+def email(id_venta: int, datos: EmailIn, s: Cajero, db: DB):
+    v = ventas.obtener_de_cajero(db, s, id_venta)
+    documentos.cambiar_email(db, v, datos.email_cliente)
+    return ventas.venta_a_dict(ventas.obtener(db, id_venta))
+
+
+@router.post(
+    "/ventas/{id_venta}/integraciones/reintentar",
+    response_model=ReintentoOut,
+    summary="Reintentar el flujo o un paso de una venta de esta caja",
+)
+def reintentar(
+    id_venta: int,
+    s: Cajero,
+    db: DB,
+    paso: Annotated[str, Query(pattern="^(todos|boleta|softland|email)$")] = "todos",
+):
+    ventas.obtener_de_cajero(db, s, id_venta)
+    integraciones = documentos.reintentar(db, id_venta, paso)
+    return {
+        "integraciones": integraciones,
+        "documento": ventas.documento_a_dict(ventas.obtener(db, id_venta).documento),
+    }

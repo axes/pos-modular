@@ -39,7 +39,9 @@ def test_migraciones_crean_el_esquema_de_los_modelos(base_archivo):
 
 
 def test_base_creada_antes_de_las_migraciones_se_marca_sin_perder_datos(base_archivo):
-    Base.metadata.create_all(base_archivo)  # instalación anterior a Alembic
+    # Instalación anterior a Alembic: solo las tablas del esquema inicial (revisión 0001).
+    posteriores = {"envios_email"}  # tablas agregadas por migraciones siguientes
+    Base.metadata.create_all(base_archivo, tables=[t for t in Base.metadata.sorted_tables if t.name not in posteriores])
     with sessionmaker(bind=base_archivo)() as s:
         s.add(Producto(id_producto="X1", sku="SKU-1", nombre="Previo", precio=1000))
         s.commit()
