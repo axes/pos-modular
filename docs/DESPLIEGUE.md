@@ -113,12 +113,6 @@ del .zip y `backend/media/` por la carpeta `media/` del .zip.
 | `POS_ADMIN_PASSWORD` | `admin1234` | Contraseña del admin demo creado por la semilla |
 | `POS_JWT_SECRET` | (vacío) | Clave de los tokens; si está vacía se genera y se guarda en `backend/.jwt_secret` |
 
-## Respaldo
-
-La base de datos es el archivo `backend/pos.db` (y sus archivos `-wal`/`-shm` mientras corre).
-Para respaldar, detener el servidor y copiar `pos.db`. No subir `pos.db` ni `.jwt_secret` al repositorio
-(ya están en `.gitignore`).
-
 ## Integraciones
 
 Completar en `backend/.env` las variables `POS_BLUELINE_*`, `POS_DTE_*`, `POS_SOFTLAND_*`, `POS_ERP_*` y `POS_SMTP_*`
@@ -142,13 +136,23 @@ Después del pago, al generar la boleta se ejecutan tres pasos, cada uno con su 
 - Softland no recibe una clave de idempotencia: si una respuesta se pierde después de que el ERP registró la venta,
   reintentar podría duplicarla. Revisar en Softland antes de reintentar un envío con error de tiempo de espera.
 
+### Anular una venta
+
+En `/admin` → *Ventas e integraciones* → *Ver* → *Anular venta…*. La anulación es por el total y pide motivo, el PIN de
+autorización del administrador e indicar si los productos vuelven al stock (si no, se registran como pérdida). Si la venta
+tiene boleta emitida, primero se emite la nota de crédito en el sistema tributario y se ingresa su folio. Si la venta ya
+estaba en Softland, la nota de crédito también debe registrarse allá.
+
 ## Primer uso en producción
 
 1. Ejecutar `python -m app init` (lo hace el instalador) para crear la base y el primer administrador.
 2. En `/admin`: crear la sucursal (o copiar un evento anterior), sus cajas y los cajeros con su PIN.
 3. Cargar el Excel de stock y precios del evento (SKU, Nombre Producto, Cantidad, Precio Normal, Precio Evento).
-4. Cada administrador define su PIN de autorización de descuentos (vence; rotarlo en cada evento).
-5. En cada PC: abrir `http://IP-DEL-SERVIDOR:8000`; el cajero entra con su PIN y elige sucursal y caja.
+4. Cada administrador define su PIN de autorización (vence; rotarlo en cada evento). Se usa para autorizar
+   descuentos en la caja y para anular ventas.
+5. Completar en `backend/.env` los datos del emisor y, si corresponde, Blueline, Softland y el servidor de correo
+   (`POS_SMTP_*`); reiniciar el servidor. Sin ellos, boletas, envíos y emails quedan simulados.
+6. En cada PC: abrir `http://IP-DEL-SERVIDOR:8000`; el cajero entra con su PIN y elige sucursal y caja.
 
 ## Desarrollo (frontend y backend por separado)
 
