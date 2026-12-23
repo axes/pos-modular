@@ -45,7 +45,7 @@ export default function ModalPago({ venta, onCerrar, onPagada }) {
           <span className="text-4xl font-extrabold tabular-nums text-navy-900">{pesos(total)}</span>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          {[['tarjeta', CreditCard, 'Tarjeta (Transbank)'], ['efectivo', Banknote, 'Efectivo']].map(([id, Icon, txt]) => (
+          {[['tarjeta', CreditCard, 'Tarjeta'], ['efectivo', Banknote, 'Efectivo']].map(([id, Icon, txt]) => (
             <button key={id} onClick={() => setMedio(id)} aria-pressed={medio === id}
                     className={`flex h-20 flex-col items-center justify-center gap-1 rounded-xl border-2 font-semibold ${medio === id ? 'border-navy-900 bg-navy-50 text-navy-900' : 'border-slate-200 text-slate-600'}`}>
               <Icon className="size-7" />{txt}
