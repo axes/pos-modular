@@ -10,11 +10,16 @@ from app.models import (
     AjustePrecio,
     DetalleVenta,
     DocumentoTributario,
+    EnvioEmail,
     EstadoEmision,
+    EstadoSync,
     EstadoVenta,
     MedioPago,
+    MotivoAjuste,
     Pago,
+    SincronizacionERP,
     Sucursal,
+    TipoMovimiento,
     Usuario,
     Venta,
 )
@@ -40,6 +45,7 @@ def _consulta():
             selectinload(Venta.pagos),
             selectinload(Venta.terminal),
             selectinload(Venta.usuario),
+            selectinload(Venta.anulada_por),
             selectinload(Venta.documento),
             selectinload(Venta.sincronizacion),
             selectinload(Venta.envio_email),
@@ -247,25 +253,81 @@ def pagar(db: Session, v: Venta, datos: dict) -> Venta:
     return obtener(db, v.id_venta)
 
 
-def anular(db: Session, id_venta: int, motivo: str, admin: Usuario) -> Venta:
+def anular(
+    db: Session,
+    id_venta: int,
+    motivo: str,
+    admin: Usuario,
+    *,
+    devolver_stock: bool,
+    pin_autorizacion: str,
+    folio_nota_credito: int | None = None,
+) -> tuple[Venta, list[str]]:
+    """Anula una venta pagada por el total, con el PIN de autorización vigente del administrador.
+
+    Con boleta emitida exige el folio de la nota de crédito emitida en el sistema tributario. El stock se repone
+    o se da por perdido según `devolver_stock`; ambos casos quedan en el historial de movimientos.
+    """
     v = obtener(db, id_venta)
     if v.estado != EstadoVenta.pagada:
         raise ConflictoRegla("Solo se pueden anular ventas pagadas")
-    if v.documento and v.documento.estado in (EstadoEmision.emitido, EstadoEmision.folio_asignado):
-        raise ConflictoRegla("La venta tiene boleta (o folio) emitida: requiere nota de crédito (aún no implementada)")
+    auth.verificar_autorizacion(db, admin.username, pin_autorizacion)
+    doc = v.documento
+    emitida = doc is not None and doc.estado == EstadoEmision.emitido
+    if emitida and not folio_nota_credito:
+        raise ConflictoRegla(f"La venta tiene la boleta N° {doc.folio}: indique el folio de la nota de crédito")
+    if not emitida and folio_nota_credito:
+        raise ConflictoRegla("La venta no tiene boleta emitida: no corresponde nota de crédito")
+    if folio_nota_credito and db.scalar(select(Venta.id_venta).where(Venta.folio_nota_credito == folio_nota_credito)):
+        raise ConflictoRegla(f"La nota de crédito N° {folio_nota_credito} ya está registrada en otra venta")
+    if doc and doc.en_proceso:
+        raise ConflictoRegla("La boleta se está emitiendo en este momento; intente nuevamente en unos segundos")
+
     motivo = motivo.strip()
+    detalle = motivo + (f" · NC N° {folio_nota_credito}" if folio_nota_credito else "")
+    avisos: list[str] = []
     try:
-        stock_svc.reponer_por_anulacion(db, v, admin.id_usuario, motivo)
+        # Siempre se revierte la venta; si los productos no vuelven, se registra además su pérdida.
+        # Así el informe no los cuenta como vendidos y el stock final queda correcto.
+        stock_svc.reponer_por_anulacion(db, v, admin.id_usuario, detalle)
+        if not devolver_stock:
+            for d in v.detalles:
+                stock_svc.aplicar(
+                    db,
+                    v.id_sucursal,
+                    d.id_producto,
+                    TipoMovimiento.decremento,
+                    -d.cantidad,
+                    admin.id_usuario,
+                    motivo=MotivoAjuste.perdida,
+                    observacion=f"No devuelto al stock al anular la venta · {detalle}"[:300],
+                    documento=f"NC {folio_nota_credito}" if folio_nota_credito else None,
+                    id_venta=v.id_venta,
+                    permitir_negativo=True,
+                )
         v.estado = EstadoVenta.anulada
         v.motivo_anulacion = motivo
         v.id_usuario_anulacion = admin.id_usuario
-        if v.documento and v.documento.estado != EstadoEmision.emitido:
-            db.delete(v.documento)
+        v.fecha_anulacion = datetime.now(timezone.utc)
+        v.folio_nota_credito = folio_nota_credito
+        v.stock_devuelto = devolver_stock
+        if doc and not emitida:
+            if doc.folio:  # el folio ya se consumió en Blueline: queda registrado, sin reintentos
+                doc.estado, doc.ultimo_error = EstadoEmision.anulado, "Venta anulada antes de emitir la boleta"
+            else:
+                db.delete(doc)
+        # Los envíos que no alcanzaron a salir ya no corresponden.
+        for modelo in (SincronizacionERP, EnvioEmail):
+            fila = db.scalar(select(modelo).where(modelo.id_venta == v.id_venta))
+            if fila and fila.estado != EstadoSync.enviado:
+                db.delete(fila)
+            elif fila and modelo is SincronizacionERP:
+                avisos.append("La venta ya estaba registrada en Softland: registre allí la nota de crédito.")
         db.commit()
     except Exception:
         db.rollback()
         raise
-    return obtener(db, id_venta)
+    return obtener(db, id_venta), avisos
 
 
 def revisar_observacion(db: Session, id_venta: int, nota: str) -> Venta:
@@ -360,6 +422,16 @@ def venta_a_dict(v: Venta, advertencias: list[str] | None = None) -> dict:
         "observacion_revisada": v.observacion_revisada,
         "nota_revision": v.nota_revision,
         "motivo_anulacion": v.motivo_anulacion,
+        "anulacion": None
+        if v.estado != EstadoVenta.anulada
+        else {
+            "motivo": v.motivo_anulacion,
+            "fecha": v.fecha_anulacion,
+            "por": v.anulada_por.nombre if v.anulada_por else None,
+            "folio_nota_credito": v.folio_nota_credito,
+            "folio_boleta": v.documento.folio if v.documento and v.documento.estado == EstadoEmision.emitido else None,
+            "stock_devuelto": v.stock_devuelto,
+        },
         "pago": None
         if not ultimo
         else {

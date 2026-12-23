@@ -242,19 +242,7 @@ def test_producto_fuera_del_surtido_no_se_vende(client, admin_h, feria):
 # --- Anulación ----------------------------------------------------------------------------------
 
 
-def test_anular_venta_sin_boleta_repone_stock(client, admin_h, caja_h):
-    v = venta_pagada(client, caja_h, (("P02", 2),))
-    r = client.post(
-        f"/api/v1/admin/ventas/{v['id_venta']}/anular", json={"motivo": "Error de digitación"}, headers=admin_h
-    )
-    assert r.json()["estado"] == "anulada" and surtido(client, admin_h, sid_demo(client, admin_h))["P02"]["stock"] == 20
-
-
-def test_no_anula_venta_con_boleta_emitida(client, admin_h, caja_h):
-    v = venta_pagada(client, caja_h)
-    client.post(f"/api/v1/caja/ventas/{v['id_venta']}/boleta", json={}, headers=caja_h)
-    r = client.post(f"/api/v1/admin/ventas/{v['id_venta']}/anular", json={"motivo": "Cliente desiste"}, headers=admin_h)
-    assert r.status_code == 409 and "nota de crédito" in r.json()["detail"]
+# Casos completos en tests/test_anulacion.py
 
 
 # --- Informe del evento ------------------------------------------------------------------------------

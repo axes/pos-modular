@@ -3,6 +3,7 @@
 import zipfile
 
 import pytest
+from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
 from sqlalchemy import inspect, select
@@ -12,7 +13,7 @@ import app.__main__ as cli
 import app.db as db_mod
 from app.config import settings
 from app.db import Base, make_engine
-from app.migraciones import actualizar, revision_actual, revision_final
+from app.migraciones import REVISION_INICIAL, _config, actualizar, revision_actual, revision_final
 from app.models import Perfil, Producto, Usuario
 from app.security import verificar_secreto
 
@@ -39,9 +40,12 @@ def test_migraciones_crean_el_esquema_de_los_modelos(base_archivo):
 
 
 def test_base_creada_antes_de_las_migraciones_se_marca_sin_perder_datos(base_archivo):
-    # Instalación anterior a Alembic: solo las tablas del esquema inicial (revisión 0001).
-    posteriores = {"envios_email"}  # tablas agregadas por migraciones siguientes
-    Base.metadata.create_all(base_archivo, tables=[t for t in Base.metadata.sorted_tables if t.name not in posteriores])
+    # Instalación anterior a Alembic: el esquema de la revisión 0001 sin la tabla alembic_version.
+    with base_archivo.begin() as c:
+        cfg = _config(c)
+        command.upgrade(cfg, REVISION_INICIAL)
+        c.exec_driver_sql("DROP TABLE alembic_version")
+    assert revision_actual(base_archivo) is None
     with sessionmaker(bind=base_archivo)() as s:
         s.add(Producto(id_producto="X1", sku="SKU-1", nombre="Previo", precio=1000))
         s.commit()
