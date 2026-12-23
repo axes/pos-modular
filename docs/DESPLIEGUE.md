@@ -42,14 +42,28 @@ abre su turno. Un terminal no puede tener dos turnos abiertos y un cajero no pue
 
 Requisitos: Python 3.10 o superior y Node.js 18 o superior (solo para compilar la interfaz).
 
+Instalación guiada (recomendada):
+
 ```bash
 git clone https://github.com/axes/pos-modular.git
 cd pos-modular
+./instalar.sh                       # Windows (PowerShell): .\instalar.ps1
+cd backend && source .venv/bin/activate && python -m app
+```
+
+El instalador compila la interfaz, crea el entorno de Python, instala dependencias, copia `backend/.env.example` a
+`backend/.env` si no existe y ejecuta `python -m app init`, que prepara la base y pide usuario y contraseña del primer
+administrador. No carga datos de ejemplo.
+
+Instalación manual (equivalente):
+
+```bash
 npm install && npm run build        # genera dist/ (la interfaz)
 cd backend
 python3 -m venv .venv
 source .venv/bin/activate           # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
+python -m app init                  # base de datos y primer administrador
 python -m app                       # escucha en 0.0.0.0:8000
 ```
 
@@ -60,7 +74,15 @@ POS Modular — este PC:          http://localhost:8000
 POS Modular — otros terminales: http://192.168.1.10:8000
 ```
 
-Para actualizar: `git pull`, `npm run build` y reiniciar `python -m app`.
+Para actualizar: `python -m app respaldo`, luego `git pull`, `npm run build`, `pip install -r requirements.txt` y
+reiniciar `python -m app` (las migraciones pendientes se aplican solas al arrancar).
+
+### Respaldos
+
+`python -m app respaldo` crea `backend/respaldos/respaldo-pos-AAAAMMDD-HHMMSS.zip` con la base de datos y las imágenes.
+Se puede ejecutar con el servidor funcionando. Recomendado: al cerrar cada jornada y antes de actualizar; copie el .zip
+fuera del PC servidor (pendrive o nube). Para restaurar: detener el servidor, reemplazar `backend/pos.db` por el `pos.db`
+del .zip y `backend/media/` por la carpeta `media/` del .zip.
 
 ## Requisitos de red
 
@@ -87,7 +109,7 @@ Para actualizar: `git pull`, `npm run build` y reiniciar `python -m app`.
 | `POS_DATABASE_URL` | `sqlite:///./pos.db` | Base de datos; PostgreSQL si se necesita más carga |
 | `POS_FRONTEND_DIST` | `../dist` | Carpeta de la interfaz compilada |
 | `POS_ZONA_HORARIA` | `America/Santiago` | Zona en que se muestran fechas y se interpretan los filtros por día |
-| `POS_SEED_ON_STARTUP` | `true` | Datos de demostración; **`false` en producción** |
+| `POS_SEED_ON_STARTUP` | `false` | `true` solo en demostraciones: carga datos de ejemplo si la base está vacía |
 | `POS_ADMIN_PASSWORD` | `admin1234` | Contraseña del admin demo creado por la semilla |
 | `POS_JWT_SECRET` | (vacío) | Clave de los tokens; si está vacía se genera y se guarda en `backend/.jwt_secret` |
 
@@ -105,8 +127,7 @@ Usar endpoints `https` en producción cuando el proveedor lo permita.
 
 ## Primer uso en producción
 
-1. Arrancar con `POS_SEED_ON_STARTUP=false` y crear el primer administrador (pendiente: comando de
-   inicialización; mientras tanto, usar la semilla y cambiar la contraseña del `admin`).
+1. Ejecutar `python -m app init` (lo hace el instalador) para crear la base y el primer administrador.
 2. En `/admin`: crear la sucursal (o copiar un evento anterior), sus cajas y los cajeros con su PIN.
 3. Cargar el Excel de stock y precios del evento (SKU, Nombre Producto, Cantidad, Precio Normal, Precio Evento).
 4. Cada administrador define su PIN de autorización de descuentos (vence; rotarlo en cada evento).

@@ -137,3 +137,9 @@ Sirve como insumo para actualizar los entregables de PEP801.
 - **Lector:** se usa el lector nativo del navegador cuando existe (Chrome en Android). Si no existe (Safari en iPhone), se usa un lector WebAssembly (`barcode-detector`/ZXing) incluido en la aplicación, de unos 420 kB comprimidos, que se descarga solo al abrir la cámara y funciona sin internet. Formatos: EAN-13, EAN-8, UPC-A, UPC-E, Code 128, Code 39 e ITF.
 - **Unidades:** mantener el producto frente a la cámara no suma unidades. Un código se vuelve a agregar solo después de haber estado 1,5 s fuera de la vista.
 - **Restricción:** los navegadores solo permiten la cámara con HTTPS (o `localhost`). Funciona en Railway. En el servidor local por `http://IP:8000` la cámara no está disponible y el botón lo explica. Para eventos se mantiene el lector USB o Bluetooth, o habría que servir la caja por HTTPS en la red local (pendiente).
+
+## D-031 · 2026-12-22 · Instalación limpia, migraciones y respaldos
+- **Decisión:** el esquema se administra con **Alembic** (`backend/migrations/`) y se aplica solo al iniciar el servidor o con `python -m app migrar`. Una base creada antes de las migraciones se reconoce, se marca como revisión `0001` y se actualiza sin perder datos (caso del volumen de Railway).
+- **Instalación:** `instalar.sh` / `instalar.ps1` compilan la interfaz, instalan dependencias y ejecutan `python -m app init`, que copia `.env.example` a `.env` si falta y crea el primer administrador. Ya no se cargan datos de demostración por defecto (`POS_SEED_ON_STARTUP=false`). La demo se obtiene con `python -m app init --demo` o con la variable en `true`.
+- **Respaldo:** `python -m app respaldo` genera un .zip con una copia consistente de la base (API de respaldo de SQLite) y las imágenes, sin detener el servidor.
+- **Motivo:** dejar una instalación reproducible para cualquier cliente y poder cambiar el modelo sin borrar datos reales.
