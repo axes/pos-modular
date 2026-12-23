@@ -282,14 +282,47 @@ def test_reporte_y_exportacion(client, admin_h, caja_h):
         "Reingreso bodega",
         "Ventas",
         "Detalle ventas",
+        "Anulaciones",
         "Movimientos",
         "Ajustes de precio",
         "Observaciones",
     ]
-    reingreso = {row[0]: row[2] for row in wb["Reingreso bodega"].iter_rows(min_row=2, values_only=True)}
-    assert reingreso["JM-1002"] == 18
-    ajustes = list(wb["Ajustes de precio"].iter_rows(min_row=2, values_only=True))
-    assert ajustes[0][6] == 27990 and ajustes[0][9] == "Administrador Demo"
+    reingreso = tabla(wb["Reingreso bodega"])
+    fila = next(f for f in reingreso if f["SKU"] == "JM-1002")
+    assert fila["Cantidad a reingresar"] == 18 and fila["Código de barras"] == "7800000000002"
+    ajustes = tabla(wb["Ajustes de precio"])
+    assert ajustes[0]["Precio nuevo"] == 27990 and ajustes[0]["Autorizó"] == "Administrador Demo"
+    # Formato: encabezados en negrita, montos CLP, códigos como texto, fechas reales y total con SUBTOTAL
+    ws = wb["Ventas"]
+    enc = fila_encabezado(ws)
+    assert ws.cell(enc, 1).font.bold and ws.freeze_panes == f"A{enc + 1}" and ws.auto_filter.ref
+    col = {ws.cell(enc, c).value: c for c in range(1, ws.max_column + 1)}
+    assert ws.cell(enc + 1, col["Total"]).number_format == '"$"#,##0;-"$"#,##0'
+    assert ws.cell(enc + 1, col["Fecha"]).is_date
+    assert ws.cell(enc + 3, col["Total"]).value.startswith("=SUBTOTAL(9,")
+    p = wb["Productos"]
+    pe = fila_encabezado(p)
+    assert p.cell(pe + 1, 2).number_format == "@" and isinstance(p.cell(pe + 1, 2).value, str)
+    resumen = {f["Indicador"]: f["Valor"] for f in tabla(wb["Resumen"])}
+    assert resumen["Total vendido"] == 2 * 27990 + 6990 and resumen["Ventas anuladas"] == 0
+
+
+def fila_encabezado(ws) -> int:
+    return next(
+        r for r in range(1, 10) if ws.cell(r, 1).font.bold and ws.cell(r, 1).fill.fgColor.rgb.endswith("0F2A5C")
+    )
+
+
+def tabla(ws) -> list[dict]:
+    """Filas de datos como diccionarios (omite título y la fila de totales)."""
+    enc = fila_encabezado(ws)
+    titulos = [c.value for c in ws[enc]]
+    filas = []
+    for valores in ws.iter_rows(min_row=enc + 1, values_only=True):
+        if valores[0] in (None, "Total"):
+            break
+        filas.append(dict(zip(titulos, valores, strict=False)))
+    return filas
 
 
 def test_filtro_por_dia_usa_hora_de_chile(client, admin_h, caja_h, db_session):

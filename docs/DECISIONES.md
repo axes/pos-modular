@@ -156,3 +156,8 @@ Sirve como insumo para actualizar los entregables de PEP801.
 - **Stock:** se indica si los productos vuelven al stock. Siempre se registra el movimiento `anulacion_venta` que revierte la venta; si no vuelven, se agrega un `decremento` con motivo **pérdida** y la referencia a la NC. El informe no los cuenta como vendidos y los muestra como decremento.
 - **Historial:** la venta guarda fecha, administrador, motivo, folio de NC y si se devolvió el stock. Los envíos a Softland y emails que no alcanzaron a salir se cancelan; un folio asignado sin emitir queda como `anulado` y no se reintenta. Si la venta ya estaba en Softland se avisa que la NC debe registrarse allá.
 - **Fuera de alcance:** emitir la nota de crédito automáticamente en Blueline (DTE 61) y enviarla a Softland. Quedan en `docs/MEJORAS_FUTURAS.md`.
+
+## D-034 · 2026-12-22 · Formato del informe en Excel
+- **Decisión:** el Excel exportado tiene título y fecha de generación, encabezados destacados, paneles fijos, filtros y orientación horizontal ajustada al ancho. Montos en formato CLP (`$#,##0`), cantidades con separador de miles, folios sin separador, fechas como fecha de Excel (hora de Chile) y SKU y códigos de barras como texto, para que no se conviertan a notación científica.
+- **Totales:** las hojas de productos, reingreso, ventas, detalle y anulaciones tienen fila de total con `SUBTOTAL`, que respeta los filtros aplicados.
+- **Contenido nuevo:** hoja **Anulaciones** (folio de boleta y de nota de crédito, stock devuelto o pérdida, motivo y administrador); en Ventas, el estado de Softland y del email; en Resumen, ventas anuladas, total anulado y emails por estado.
