@@ -39,8 +39,14 @@ en verde antes de proponer, nada de secretos en el repositorio y no conectar ser
 
 ### ChatGPT (OpenAI)
 
-> **[Completar por el equipo]:** describir en qué etapas y para qué se usó ChatGPT (por ejemplo, redacción o revisión
-> de informes, ideación). Este uso no queda registrado en el repositorio, por lo que no se puede verificar desde aquí.
+El equipo utilizó ChatGPT como apoyo de análisis, planificación y documentación académica durante el módulo PEP801. Este uso se sustenta en las actividades e informes desarrollados por los estudiantes y **no** puede deducirse del historial de commits:
+
+- Apoyo en el diagnóstico de la necesidad de un POS para ventas rápidas en eventos y comercios, identificación de grupos de interés, objetivos, requisitos y alcance del MVP.
+- Organización de la propuesta de valor, análisis FODA, riesgos, planificación, indicadores y metodología incremental, considerando las exigencias de cada semana y la rúbrica de AIEP.
+- Preparación y revisión de especificaciones y prompts utilizados para encargar a Claude el prototipo frontend, las evidencias del MVP y la diferenciación entre componentes implementados, simulados y pendientes.
+- Redacción y revisión de avances académicos, Resumen y Abstract, validación Lean Startup, evaluación de impacto y consolidación del portafolio, manteniendo coherencia entre el plan inicial y los resultados reales.
+
+ChatGPT **no se presenta como desarrollador de los commits ni ejecutor de las 92 pruebas**. Esas actividades se documentan por separado bajo el trabajo de Claude y el equipo. La selección de recomendaciones, verificación de resultados y aprobación de los entregables correspondieron a los estudiantes.
 
 ### Qué hicieron los integrantes del equipo
 
