@@ -87,6 +87,8 @@ reales. Atajos para capturar sus vistas (con `npm run dev`): `/?view=cashier`, `
 ## Limitaciones conocidas
 
 - La nota de crédito se emite fuera del POS (se registra su folio al anular). Su emisión automática queda para una
-  versión siguiente, junto con otras ideas en [`docs/MEJORAS_FUTURAS.md`](docs/MEJORAS_FUTURAS.md).
+  versión siguiente, junto con otras ideas en [`docs/MEJORAS_FUTURAS.md`](docs/MEJORAS_FUTURAS.md) (tareas pendientes y prioridades).
 - La cámara como lector requiere HTTPS: funciona en Railway, no en la red local por `http://`.
 - Integraciones con Blueline y Softland probadas con servidores simulados; falta validarlas con sus endpoints de prueba.
+- El pago con tarjeta se registra con el código del voucher: la integración con Transbank Smart POS requiere su kit de
+  desarrollo, al que hoy no hay acceso.
