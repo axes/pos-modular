@@ -76,8 +76,28 @@ class BoletaIn(BaseModel):
     email_cliente: str | None = Field(default=None, max_length=120, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
+class EmailIn(BaseModel):
+    """Email del cliente para enviar (o reenviar) la boleta. Vacío = quitar el email."""
+
+    email_cliente: str | None = Field(default=None, max_length=120, pattern=r"^([^@\s]+@[^@\s]+\.[^@\s]+)?$")
+
+
 class AnularIn(BaseModel):
     motivo: str = Field(min_length=5, max_length=300)
+    devolver_stock: bool = Field(description="True: los productos vuelven al stock. False: se dan por perdidos")
+    pin_autorizacion: str = Field(pattern=r"^\d{4,6}$", description="PIN de autorización vigente del administrador")
+    folio_nota_credito: int | None = Field(
+        default=None, gt=0, description="Obligatorio si la venta tiene boleta emitida: folio de la nota de crédito"
+    )
+
+
+class AnulacionOut(BaseModel):
+    motivo: str | None
+    fecha: FechaHora | None
+    por: str | None
+    folio_nota_credito: int | None
+    folio_boleta: int | None
+    stock_devuelto: bool | None
 
 
 class RevisionIn(BaseModel):
@@ -122,6 +142,27 @@ class DocumentoOut(BaseModel):
     emitido: FechaHora | None
 
 
+class PasoIntegracionOut(BaseModel):
+    estado: str  # ok | pendiente | en_proceso | error | no_aplica | no_solicitado
+    intentos: int
+    ultimo_error: str | None
+    fecha: FechaHora | None
+    simulado: bool
+    folio: int | None = None
+    destinatario: str | None = None
+
+
+class IntegracionesOut(BaseModel):
+    boleta: PasoIntegracionOut
+    softland: PasoIntegracionOut
+    email: PasoIntegracionOut
+
+
+class ReintentoOut(BaseModel):
+    integraciones: IntegracionesOut
+    documento: DocumentoOut | None
+
+
 class VentaOut(BaseModel):
     id_venta: int
     numero: str
@@ -144,8 +185,10 @@ class VentaOut(BaseModel):
     observacion_revisada: bool
     nota_revision: str | None
     motivo_anulacion: str | None
+    anulacion: AnulacionOut | None
     pago: PagoOut | None
     documento: DocumentoOut | None
+    integraciones: IntegracionesOut
     advertencias: list[str]
     detalles: list[DetalleOut]
 

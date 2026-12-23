@@ -4,14 +4,13 @@ import Button from '../../components/Button'
 import Badge from '../../components/Badge'
 import { api, fechaHora, pesos } from '../api'
 import { Spinner, Vacio, useCarga } from '../ui'
-import { PanelBoleta, useEmisor } from './Resultado'
+import { PanelBoleta } from './Resultado'
 
 const TONO = { pagada: 'success', abierta: 'info', cancelada: 'neutral', anulada: 'danger' }
 
 export default function VentasTurno({ toast, onCerrar }) {
   const { datos, cargando, recargar } = useCarga(() => api('caja', '/caja/ventas'))
   const [sel, setSel] = useState(null)
-  const emisor = useEmisor()
   return (
     <Modal label="Ventas del turno" maxWidth="max-w-3xl">
       <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
@@ -19,7 +18,7 @@ export default function VentasTurno({ toast, onCerrar }) {
         <Button variant="ghost" onClick={sel ? () => { setSel(null); recargar() } : onCerrar}>{sel ? 'Volver' : 'Cerrar'}</Button>
       </div>
       <div className="p-6">
-        {sel ? <PanelBoleta venta={sel} setVenta={setSel} toast={toast} emisor={emisor} />
+        {sel ? <PanelBoleta venta={sel} setVenta={setSel} toast={toast} />
           : cargando ? <div className="grid place-items-center py-10"><Spinner /></div>
             : !datos?.length ? <Vacio>Aún no hay ventas en este turno.</Vacio> : (
               <ul className="divide-y divide-slate-100">

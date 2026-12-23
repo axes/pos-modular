@@ -1,4 +1,7 @@
-"""Boleta electrónica (Blueline) y registro en Softland, con cola y reintentos.
+"""Flujo posterior al pago, con cola y reintentos: boleta (Blueline) → Softland → email al cliente.
+
+Cada paso tiene su propio estado y puede reintentarse solo o como flujo completo. Todo es idempotente:
+un paso ya completado no se repite al reintentar.
 
 - El folio se guarda apenas se obtiene: si falla la generación del TED se reintenta con el mismo folio.
 - `en_proceso` se toma con un UPDATE condicional para que dos solicitudes no emitan dos veces.
@@ -15,21 +18,24 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.errors import ConflictoRegla, NoEncontrado
-from app.integraciones import blueline, montos, softland
+from app.integraciones import blueline, correo, montos, softland
 from app.integraciones.blueline import ErrorIntegracion, LineaDTE
 from app.models import (
     DocumentoTributario,
+    EnvioEmail,
     EstadoEmision,
     EstadoSync,
     EstadoVenta,
     SincronizacionERP,
     Sucursal,
 )
-from app.services import ventas
+from app.services import boleta_pdf, ventas
 from app.tiempo import a_local
 
 log = logging.getLogger("pos.integraciones")
 REINTENTABLES = (EstadoEmision.pendiente, EstadoEmision.folio_asignado, EstadoEmision.error)
+SYNC_PENDIENTES = (EstadoSync.pendiente, EstadoSync.error)
+PASOS = ("boleta", "softland", "email")
 
 
 def cliente_http() -> httpx.Client:
@@ -77,7 +83,7 @@ def solicitar_boleta(db: Session, venta, email: str | None = None) -> DocumentoT
     if not doc:
         raise NoEncontrado("La venta no tiene documento asociado")
     if email:
-        venta.email_cliente = email
+        venta.email_cliente = email.strip()
     if doc.estado == EstadoEmision.no_solicitado:
         doc.estado = EstadoEmision.pendiente
         doc.solicitado = _ahora()
@@ -94,6 +100,10 @@ def procesar_documento(db: Session, id_documento: int) -> None:
     doc = db.get(DocumentoTributario, id_documento)
     db.refresh(doc)
     venta = ventas.obtener(db, doc.id_venta)
+    if venta.estado != EstadoVenta.pagada:
+        doc.en_proceso = False
+        db.commit()
+        return
     try:
         neto, iva, lineas = calcular(venta)
         fecha = a_local(venta.fecha_hora).date()
@@ -116,8 +126,7 @@ def procesar_documento(db: Session, id_documento: int) -> None:
         doc.estado = EstadoEmision.emitido
         doc.emitido = _ahora()
         doc.ultimo_error = None
-        if not db.scalar(select(SincronizacionERP).where(SincronizacionERP.id_venta == venta.id_venta)):
-            db.add(SincronizacionERP(id_venta=venta.id_venta))
+        _crear_pasos_siguientes(db, venta)
         db.commit()
     except ErrorIntegracion as exc:
         db.rollback()
@@ -131,8 +140,24 @@ def procesar_documento(db: Session, id_documento: int) -> None:
         doc.en_proceso = False
         db.commit()
     if doc.estado == EstadoEmision.emitido:
-        sync = db.scalar(select(SincronizacionERP).where(SincronizacionERP.id_venta == doc.id_venta))
+        _procesar_siguientes(db, doc.id_venta)
+
+
+def _crear_pasos_siguientes(db: Session, venta) -> None:
+    """Con la boleta emitida se crean los pasos que dependen de ella (si no existen)."""
+    if not db.scalar(select(SincronizacionERP).where(SincronizacionERP.id_venta == venta.id_venta)):
+        db.add(SincronizacionERP(id_venta=venta.id_venta))
+    if venta.email_cliente and not db.scalar(select(EnvioEmail).where(EnvioEmail.id_venta == venta.id_venta)):
+        db.add(EnvioEmail(id_venta=venta.id_venta, destinatario=venta.email_cliente))
+
+
+def _procesar_siguientes(db: Session, id_venta: int) -> None:
+    sync = db.scalar(select(SincronizacionERP).where(SincronizacionERP.id_venta == id_venta))
+    if sync and sync.estado in SYNC_PENDIENTES:
         procesar_erp(db, sync.id_sincronizacion)
+    envio = db.scalar(select(EnvioEmail).where(EnvioEmail.id_venta == id_venta))
+    if envio and envio.estado in SYNC_PENDIENTES:
+        procesar_email(db, envio.id_envio)
 
 
 # --- Softland -------------------------------------------------------------------------
@@ -175,6 +200,10 @@ def procesar_erp(db: Session, id_sync: int) -> None:
     sync = db.get(SincronizacionERP, id_sync)
     db.refresh(sync)
     venta = ventas.obtener(db, sync.id_venta)
+    if venta.estado != EstadoVenta.pagada:  # anulada mientras estaba en cola
+        sync.en_proceso = False
+        db.commit()
+        return
     try:
         payload = payload_softland(db, venta, venta.documento)
         sync.payload = json.dumps(payload, ensure_ascii=False)
@@ -197,6 +226,186 @@ def procesar_erp(db: Session, id_sync: int) -> None:
         db.commit()
 
 
+# --- Email ----------------------------------------------------------------------------
+
+
+def procesar_email(db: Session, id_envio: int) -> None:
+    if not _tomar(db, EnvioEmail, EnvioEmail.id_envio, id_envio, SYNC_PENDIENTES):
+        return
+    envio = db.get(EnvioEmail, id_envio)
+    db.refresh(envio)
+    venta = ventas.obtener(db, envio.id_venta)
+    if venta.estado != EstadoVenta.pagada:
+        envio.en_proceso = False
+        db.commit()
+        return
+    try:
+        doc = venta.documento
+        pdf = boleta_pdf.generar(venta, doc)
+        if correo.simulado():
+            envio.simulado = True
+            envio.id_mensaje = "SIMULADO: sin servidor SMTP configurado"
+        else:
+            asunto = f"Boleta electrónica N° {doc.folio} · {settings.dte_razon_social}"
+            texto = (
+                f"Gracias por su compra.\n\nAdjuntamos la boleta electrónica N° {doc.folio} por un total de "
+                f"{boleta_pdf.pesos(venta.total)}.\n\n{settings.dte_razon_social} · RUT {settings.dte_rut_emisor}\n"
+            )
+            envio.id_mensaje = correo.enviar(envio.destinatario, asunto, texto, pdf, f"boleta-{doc.folio}.pdf")
+        envio.estado = EstadoSync.enviado
+        envio.enviado = _ahora()
+        envio.ultimo_error = None
+    except ErrorIntegracion as exc:
+        envio.estado = EstadoSync.error
+        envio.ultimo_error = str(exc)
+        log.warning("Email venta %s: %s", envio.id_venta, exc)
+    except Exception as exc:  # noqa: BLE001  un error inesperado no debe interrumpir la caja: queda para reintento
+        envio.estado = EstadoSync.error
+        envio.ultimo_error = f"Error interno al preparar el email: {exc.__class__.__name__}"
+        log.exception("Email venta %s", envio.id_venta)
+    finally:
+        envio.intentos += 1
+        envio.en_proceso = False
+        db.commit()
+
+
+def pdf_boleta(venta) -> tuple[bytes, str]:
+    doc = venta.documento
+    if not doc or doc.estado != EstadoEmision.emitido:
+        raise ConflictoRegla("La boleta aún no está emitida")
+    return boleta_pdf.generar(venta, doc), f"boleta-{doc.folio}.pdf"
+
+
+def cambiar_email(db: Session, venta, email: str | None) -> None:
+    """Registra o corrige el email del cliente y deja el envío pendiente (también sirve para reenviar)."""
+    email = (email or "").strip() or None
+    venta.email_cliente = email
+    envio = db.scalar(select(EnvioEmail).where(EnvioEmail.id_venta == venta.id_venta))
+    if envio and envio.en_proceso:
+        raise ConflictoRegla("El email se está enviando en este momento; intente nuevamente en unos segundos")
+    if email is None:
+        if envio and envio.estado != EstadoSync.enviado:
+            db.delete(envio)
+        db.commit()
+        return
+    if envio:
+        envio.destinatario, envio.estado, envio.intentos, envio.ultimo_error = email, EstadoSync.pendiente, 0, None
+    elif venta.documento and venta.documento.estado == EstadoEmision.emitido:
+        db.add(EnvioEmail(id_venta=venta.id_venta, destinatario=email))
+    db.commit()
+    envio = db.scalar(select(EnvioEmail).where(EnvioEmail.id_venta == venta.id_venta))
+    if envio:
+        procesar_email(db, envio.id_envio)
+
+
+# --- Estado y reintentos ----------------------------------------------------------------
+
+
+def _paso(estado: str, intentos: int = 0, error: str | None = None, fecha=None, simulado: bool = False, **extra):
+    return {
+        "estado": estado,
+        "intentos": intentos,
+        "ultimo_error": error,
+        "fecha": fecha,
+        "simulado": simulado,
+        **extra,
+    }
+
+
+def _normal(estado_sync: EstadoSync, en_proceso: bool) -> str:
+    if en_proceso:
+        return "en_proceso"
+    return {EstadoSync.enviado: "ok", EstadoSync.error: "error"}.get(estado_sync, "pendiente")
+
+
+def estado_integraciones(venta) -> dict:
+    """Estado de los tres pasos: ok | pendiente | en_proceso | error | no_aplica | no_solicitado."""
+    doc, sync, envio = venta.documento, venta.sincronizacion, venta.envio_email
+    if venta.estado != EstadoVenta.pagada or not doc:
+        return {p: _paso("no_aplica") for p in PASOS}
+    if doc.en_proceso:
+        eb = "en_proceso"
+    else:
+        eb = {
+            EstadoEmision.emitido: "ok",
+            EstadoEmision.no_solicitado: "no_solicitado",
+            EstadoEmision.error: "error",
+            EstadoEmision.folio_asignado: "error" if doc.ultimo_error else "pendiente",
+        }.get(doc.estado, "pendiente")
+    boleta = _paso(eb, doc.intentos, doc.ultimo_error, doc.emitido, doc.simulado, folio=doc.folio)
+    if sync:
+        sl = _paso(_normal(sync.estado, sync.en_proceso), sync.intentos, sync.ultimo_error, sync.enviado, sync.simulado)
+    else:
+        sl = _paso("pendiente" if eb != "no_solicitado" else "no_solicitado")
+    if envio:
+        em = _paso(
+            _normal(envio.estado, envio.en_proceso),
+            envio.intentos,
+            envio.ultimo_error,
+            envio.enviado,
+            envio.simulado,
+            destinatario=envio.destinatario,
+        )
+    elif venta.email_cliente:
+        em = _paso("pendiente" if eb != "no_solicitado" else "no_solicitado", destinatario=venta.email_cliente)
+    else:
+        em = _paso("no_aplica")
+    return {"boleta": boleta, "softland": sl, "email": em}
+
+
+def reintentar(db: Session, id_venta: int, paso: str = "todos") -> dict:
+    """Reintenta el flujo completo o un paso. Los pasos ya completados no se repiten (idempotente)."""
+    if paso not in (*PASOS, "todos"):
+        raise ConflictoRegla(f"Paso desconocido: {paso}")
+    venta = ventas.obtener(db, id_venta)
+    doc = venta.documento
+    if venta.estado != EstadoVenta.pagada or not doc:
+        raise ConflictoRegla("Solo se reintentan integraciones de ventas pagadas")
+    emitida = doc.estado == EstadoEmision.emitido
+    if paso in ("softland", "email") and not emitida:
+        raise ConflictoRegla("Primero debe emitirse la boleta: reintente la boleta o el flujo completo")
+    if paso == "email" and not venta.email_cliente:
+        raise ConflictoRegla("La venta no tiene email registrado")
+
+    if paso in ("boleta", "todos") and not emitida:
+        if doc.estado == EstadoEmision.no_solicitado:
+            solicitar_boleta(db, venta)  # emite y continúa con Softland y email
+        else:
+            db.execute(
+                update(DocumentoTributario)
+                .where(DocumentoTributario.id_documento == doc.id_documento)
+                .values(intentos=0)
+            )
+            db.commit()
+            procesar_documento(db, doc.id_documento)
+    venta = ventas.obtener(db, id_venta)
+    if venta.documento.estado == EstadoEmision.emitido and paso != "boleta":
+        _crear_pasos_siguientes(db, venta)
+        db.commit()
+        if paso in ("softland", "todos"):
+            _reintentar_paso(db, SincronizacionERP, id_venta, procesar_erp, "id_sincronizacion")
+        if paso in ("email", "todos") and venta.email_cliente:
+            _reintentar_paso(db, EnvioEmail, id_venta, procesar_email, "id_envio")
+    return estado_integraciones(ventas.obtener(db, id_venta))
+
+
+def _reintentar_paso(db: Session, modelo, id_venta: int, procesar, pk: str) -> None:
+    fila = db.scalar(select(modelo).where(modelo.id_venta == id_venta))
+    if fila and fila.estado in SYNC_PENDIENTES:
+        fila.intentos = 0
+        db.commit()
+        procesar(db, getattr(fila, pk))
+
+
+def liberar_en_proceso(db: Session) -> int:
+    """Al iniciar: libera pasos que quedaron tomados si el servidor se detuvo a mitad de un envío."""
+    total = 0
+    for modelo in (DocumentoTributario, SincronizacionERP, EnvioEmail):
+        total += db.execute(update(modelo).where(modelo.en_proceso.is_(True)).values(en_proceso=False)).rowcount
+    db.commit()
+    return total
+
+
 # --- Cola -------------------------------------------------------------------------------
 
 
@@ -216,14 +425,20 @@ def procesar_cola(db: Session) -> dict:
     ).all()
     for i in syncs:
         procesar_erp(db, i)
-    return {"boletas_procesadas": len(docs), "envios_erp_procesados": len(syncs)}
+    emails = db.scalars(
+        select(EnvioEmail.id_envio).where(
+            EnvioEmail.estado.in_(SYNC_PENDIENTES), EnvioEmail.intentos < settings.cola_max_intentos
+        )
+    ).all()
+    for i in emails:
+        procesar_email(db, i)
+    return {"boletas_procesadas": len(docs), "envios_erp_procesados": len(syncs), "emails_procesados": len(emails)}
 
 
 def pendientes(db: Session) -> dict:
     docs = db.scalars(select(DocumentoTributario).where(DocumentoTributario.estado.in_(REINTENTABLES))).all()
-    syncs = db.scalars(
-        select(SincronizacionERP).where(SincronizacionERP.estado.in_((EstadoSync.pendiente, EstadoSync.error)))
-    ).all()
+    syncs = db.scalars(select(SincronizacionERP).where(SincronizacionERP.estado.in_(SYNC_PENDIENTES))).all()
+    emails = db.scalars(select(EnvioEmail).where(EnvioEmail.estado.in_(SYNC_PENDIENTES))).all()
     return {
         "boletas": [
             {
@@ -246,29 +461,20 @@ def pendientes(db: Session) -> dict:
             }
             for s in syncs
         ],
+        "email": [
+            {
+                "id_venta": e.id_venta,
+                "numero": ventas.numero_venta(e.id_venta),
+                "estado": e.estado,
+                "destinatario": e.destinatario,
+                "intentos": e.intentos,
+                "ultimo_error": e.ultimo_error,
+            }
+            for e in emails
+        ],
     }
 
 
 def reintentar_venta(db: Session, id_venta: int) -> dict:
-    venta = ventas.obtener(db, id_venta)
-    doc = venta.documento
-    if not doc:
-        raise NoEncontrado("La venta no tiene documento")
-    if doc.estado == EstadoEmision.no_solicitado:
-        return {"documento": ventas.documento_a_dict(solicitar_boleta(db, venta))}
-    db.execute(
-        update(DocumentoTributario).where(DocumentoTributario.id_documento == doc.id_documento).values(intentos=0)
-    )
-    db.commit()
-    procesar_documento(db, doc.id_documento)
-    sync = db.scalar(select(SincronizacionERP).where(SincronizacionERP.id_venta == id_venta))
-    if sync and sync.estado != EstadoSync.enviado:
-        procesar_erp(db, sync.id_sincronizacion)
-    venta = ventas.obtener(db, id_venta)
-    sync = db.scalar(select(SincronizacionERP).where(SincronizacionERP.id_venta == id_venta))
-    return {
-        "documento": ventas.documento_a_dict(venta.documento),
-        "erp": None
-        if not sync
-        else {"estado": sync.estado, "intentos": sync.intentos, "ultimo_error": sync.ultimo_error},
-    }
+    """Compatibilidad: reintenta el flujo completo."""
+    return reintentar(db, id_venta, "todos")

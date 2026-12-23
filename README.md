@@ -3,130 +3,92 @@
 **Ventas simples, gestión inteligente.** Sistema de punto de venta para eventos y tiendas
 (proyecto de especialidad PEP801, AIEP), con caso de referencia en Devir Chile.
 
-La misma interfaz funciona de dos maneras:
+| | |
+|---|---|
+| MVP en línea (staging) | https://pos-modular-production-5090d4e0.up.railway.app · administración en `/admin` |
+| Prototipo de demostración | https://pos-modular-ten.vercel.app (sin backend, datos ficticios) |
+| Repositorio | https://github.com/axes/pos-modular |
 
-| Modo | Cuándo | Qué muestra |
-|---|---|---|
-| **Operación (MVP)** | Hay servidor POS (backend) | Caja en `/` y administración en `/admin`, con datos reales |
-| **Demostración** | No hay backend (p. ej. Vercel) o se abre con `?demo` | Prototipo navegable con datos ficticios |
+## Qué hace el MVP
 
-Demo pública del MVP con backend: ver [`docs/DESPLIEGUE_RAILWAY.md`](docs/DESPLIEGUE_RAILWAY.md).
+- **Caja** (`/`): ingreso del cajero con PIN, elección de sucursal y caja, venta por catálogo, búsqueda, lector de
+  código de barras (USB/Bluetooth o cámara del teléfono con HTTPS), cobro con tarjeta (código del voucher de la máquina)
+  o efectivo con vuelto, cambio de precio con autorización del administrador, venta sin stock con observación,
+  apertura y cierre de turno. Funciona en PC, tablet y teléfono.
+- **Después del pago**: boleta electrónica (Blueline) → registro en Softland → email al cliente con la boleta en PDF.
+  Cada paso muestra su estado y se puede reintentar solo o como flujo completo; la cola reintenta sola.
+  La impresión térmica se simula con un PDF de 80 mm.
+- **Administración** (`/admin`): sucursales (eventos o tiendas) con copia de configuración, cajas, usuarios, PIN de
+  autorización rotativo, catálogo con imágenes, carga de stock y precios desde Excel, ajustes con motivo, historial de
+  movimientos, ventas, anulación por el total (con nota de crédito si hay boleta y opción de no devolver al stock),
+  informe del evento y exportación a Excel con hoja de reingreso a bodega.
+- **Sin internet**: el servidor vive en un PC de la red local; las ventas siguen y las integraciones esperan en cola.
+- Integraciones **simuladas** mientras no se configuren sus URL y credenciales en `backend/.env`.
 
-## Ejecutar el MVP en local
+## Instalación
+
+Instalación limpia en el PC servidor (sin datos de ejemplo), con Python 3.10+ y Node.js 18+:
 
 ```bash
-npm install && npm run build            # interfaz
+git clone https://github.com/axes/pos-modular.git && cd pos-modular
+./instalar.sh                 # Windows (PowerShell): .\instalar.ps1
+cd backend && .venv/bin/python -m app      # Windows: .venv\Scripts\python.exe -m app
+```
+
+El instalador compila la interfaz, instala dependencias, crea `backend/.env` y pide el primer administrador.
+Las demás cajas abren `http://IP-DEL-SERVIDOR:8000`. Guía completa: [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md).
+
+### Para desarrollar
+
+```bash
+npm install && npm run build
 cd backend
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
-python -m app init --demo               # base de datos y datos de demostración (solo la primera vez)
-python -m app                           # http://localhost:8000  (caja)  ·  /admin  ·  /docs (API)
+python -m app init --demo     # base de datos con datos de demostración (solo la primera vez)
+python -m app                 # http://localhost:8000 (caja) · /admin · /docs (API)
 ```
 
-Para una instalación real (sin datos de ejemplo) use `./instalar.sh` (Linux/macOS/WSL) o `instalar.ps1` (Windows):
-compila la interfaz, instala dependencias y crea el primer administrador. Detalle en [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md).
+Interfaz con recarga automática: backend con `uvicorn app.main:app --reload` y, en la raíz, `npm run dev`
+(http://localhost:5173; `/api` se redirige al backend). Comandos del servidor (`init`, `migrar`, `respaldo`) en
+[`backend/README.md`](backend/README.md).
 
-Credenciales de demostración: administrador `admin` / `admin1234`; cajeros `cajero1` (PIN `1234`) y
-`cajero2` (PIN `5678`). Antes de autorizar descuentos, el administrador define su PIN de autorización en `/admin`.
+### Credenciales de demostración
 
-Para desarrollar la interfaz con recarga automática: backend con `uvicorn app.main:app --reload` y, en la raíz,
-`npm run dev` (http://localhost:5173; `/api` se redirige al backend).
-
-## Estructura del repositorio y despliegues
-
-| Carpeta | Contenido | Despliegue |
+| Perfil | Usuario | Clave |
 |---|---|---|
-| raíz (`src/`) | Interfaz React + Vite: `src/pos/caja`, `src/pos/admin` y el prototipo de demostración | Vercel (modo demostración) y servidor POS |
-| [`backend/`](backend/README.md) | API FastAPI + base de datos | PC servidor en la red local, que además publica el frontend |
-| [`docs/`](docs/) | [Despliegue en red local](docs/DESPLIEGUE.md) y [registro de decisiones](docs/DECISIONES.md) | — |
+| Administrador | `admin` | `admin1234` en local (`python -m app init --demo`). En Railway, la definida en `POS_ADMIN_PASSWORD`. |
+| Cajero | `cajero1` / `cajero2` | PIN `1234` / `5678` |
 
-En operación, un PC ejecuta el servidor (y puede ser la Caja 1); las demás cajas abren `http://IP-DEL-SERVIDOR:8000`.
+Para autorizar descuentos o anular ventas, el administrador define su **PIN de autorización** en `/admin`.
 
-## Requisitos
+## Estructura del repositorio
 
-- Node.js 18 o superior (probado con Node 22) y npm.
-
-## Instalación y ejecución local
-
-```bash
-npm install
-npm run dev        # abre http://localhost:5173
-```
-
-Para generar y probar la versión compilada:
-
-```bash
-npm run build
-npm run preview    # http://localhost:4173
-```
-
-## Tecnologías
-
-React 19 · Vite · Tailwind CSS 4 · lucide-react (iconos) · fuente Inter (paquete local, sin CDN).
-
-## Pantallas
-
-| Pantalla | Descripción |
+| Carpeta | Contenido |
 |---|---|
-| Acceso simulado | Elegir Cajero, Administrador o Autoatención (sin autenticación). |
-| POS asistido | Catálogo (búsqueda, categorías, código de barras simulado) + panel de venta actual. |
-| Cobro simulado | Resumen, total, tarjeta/efectivo, aprobar o rechazar (simulado). |
-| Resultado | Operación ficticia; documento tributario y ERP marcados como "Integración futura". |
-| Tótem de autoatención | Bienvenida → categorías → productos → carrito → confirmación → pago simulado → resultado. |
-| Panel administrativo | KPI ficticios, tabla de operaciones e integraciones "No conectado / Futuro". |
+| `src/pos/caja`, `src/pos/admin` | Interfaz del MVP conectada al backend |
+| `src/` (resto) | Prototipo de demostración con datos ficticios (se muestra si no hay backend, o con `?demo`) |
+| [`backend/`](backend/README.md) | API FastAPI, base de datos SQLite, migraciones (Alembic) e integraciones |
+| [`docs/`](docs/) | [Despliegue en red local](docs/DESPLIEGUE.md), [Railway](docs/DESPLIEGUE_RAILWAY.md), [decisiones](docs/DECISIONES.md) y [mejoras futuras](docs/MEJORAS_FUTURAS.md) |
+| `evidencia/` | Capturas del prototipo (raíz) y del MVP (`evidencia/mvp/`) |
+| `instalar.sh`, `instalar.ps1` | Instaladores del PC servidor |
 
-## Interacciones disponibles
+Tecnologías: React 19, Vite, Tailwind CSS 4, lucide-react · FastAPI, SQLAlchemy 2, Pydantic 2, Alembic, openpyxl,
+fpdf2 · SQLite · Docker (Railway).
 
-Navegar entre pantallas y cambiar entre POS asistido / Autoatención / Administración desde la barra superior;
-seleccionar categorías; buscar por nombre o SKU; "leer" un código de barras escribiendo un SKU
-(p. ej. `JM-5002`) y presionando Enter; agregar, aumentar, disminuir y eliminar productos; cancelar venta;
-abrir y cerrar modales; simular pago aprobado o rechazado; iniciar una nueva venta.
-Las ventas simuladas aprobadas se agregan a la tabla del panel administrativo mientras la pestaña siga abierta.
+## Prototipo de demostración
 
-## Capturas de evidencia
+Cuando la interfaz no encuentra el backend (por ejemplo, en Vercel) muestra el prototipo navegable del Entregable II:
+POS asistido, cobro simulado, tótem de autoatención y panel administrativo, todo con datos ficticios y sin operaciones
+reales. Atajos para capturar sus vistas (con `npm run dev`): `/?view=cashier`, `cashier-cart`, `cashier-payment`,
+`cashier-rejected`, `cashier-result`, `kiosk`, `kiosk-catalog`, `kiosk-cart`, `kiosk-confirm`, `kiosk-payment`,
+`kiosk-result` y `admin`.
 
-La carpeta `evidencia/` contiene capturas de las 7 vistas requeridas. Para reproducirlas, abra estas URL
-(atajos solo de demostración que precargan un carro ficticio):
+## Limitaciones conocidas
 
-| Vista | URL (con `npm run dev`) |
-|---|---|
-| 1. POS asistido | `/?view=cashier` |
-| 2. POS con productos en el carrito | `/?view=cashier-cart` |
-| 3. Cobro simulado | `/?view=cashier-payment` (rechazo: `cashier-rejected`) |
-| 4. Resultado de pago simulado | `/?view=cashier-result` |
-| 5. Bienvenida del tótem | `/?view=kiosk` |
-| 6. Catálogo de autoatención | `/?view=kiosk-catalog` (también `kiosk-cart`, `kiosk-confirm`, `kiosk-payment`, `kiosk-result`) |
-| 7. Panel administrativo | `/?view=admin` |
-
-Sugerencia: capturar el POS en 1440×900 y el tótem en una ventana de al menos 760×1100 (se escala para
-caber en la ventana).
-
-## Estructura
-
-```
-src/
-  App.jsx                    navegación entre modos y registro de ventas simuladas
-  data/                      productos y operaciones ficticias
-  hooks/                     useCart (estado local del carro), useFitScale
-  lib/                       formato CLP, ventas simuladas, iconos
-  components/                Button, Badge, Modal, QtyControl, ProductImage, TopBar, ResultSummary, ...
-  screens/
-    LoginScreen.jsx
-    cashier/                 Catalog, CartPanel, PaymentModal, CashierScreen
-    kiosk/KioskScreen.jsx
-    admin/AdminScreen.jsx
-```
-
-## Elementos exclusivamente visuales o simulados
-
-- Login sin credenciales; la selección solo cambia la interfaz mostrada.
-- Catálogo, precios, SKU, disponibilidad e imágenes (ilustraciones planas por categoría) ficticios.
-- Pago aprobado/rechazado: botones que simulan el resultado; no hay Transbank ni procesamiento de pagos.
-- Número de operación (`SIM-00xxxx`), horas y operaciones del panel: ficticios.
-- Documento tributario (Blueline) y sincronización ERP: solo etiquetas "No emitido / No sincronizado — Integración futura".
-- El prototipo nunca muestra una boleta válida ni afirma que exista una operación real.
-
-## Fuera de alcance
-
-Backend, base de datos, autenticación y permisos reales, integraciones con Transbank, Blueline y ERP,
-emisión de documentos tributarios, gestión de caja real, inventario, usuarios, persistencia y despliegue a producción.
+- La nota de crédito se emite fuera del POS (se registra su folio al anular). Su emisión automática queda para una
+  versión siguiente, junto con otras ideas en [`docs/MEJORAS_FUTURAS.md`](docs/MEJORAS_FUTURAS.md) (tareas pendientes y prioridades).
+- La cámara como lector requiere HTTPS: funciona en Railway, no en la red local por `http://`.
+- Integraciones con Blueline y Softland probadas con servidores simulados; falta validarlas con sus endpoints de prueba.
+- El pago con tarjeta se registra con el código del voucher: la integración con Transbank Smart POS requiere su kit de
+  desarrollo, al que hoy no hay acceso.
