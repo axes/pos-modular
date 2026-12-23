@@ -97,12 +97,12 @@ Documentación completa e interactiva en `/docs`.
 | Área | Rutas |
 |---|---|
 | Autenticación | `POST /auth/admin/login`, `POST /auth/caja/login`, `GET /caja/opciones`, `POST /caja/seleccionar` |
-| Caja | `GET /caja/sesion`, `POST /caja/turno`, `POST /caja/turno/cerrar`, `GET /caja/catalogo`, `/caja/ventas/…` (items, precio, pagar, cancelar, boleta) |
+| Caja | `GET /caja/sesion`, `POST /caja/turno`, `POST /caja/turno/cerrar`, `GET /caja/catalogo`, `/caja/ventas/…` (items, precio, pagar, cancelar, boleta, `boleta.pdf`, `email`, `integraciones/reintentar?paso=`) |
 | Estado | `GET /estado/conexiones`, `GET /health` |
 | Admin · organización | `/admin/sucursales` (crear con `copiar_de`), `/admin/sucursales/{id}/terminales`, `/admin/usuarios`, `/admin/yo/pin-autorizacion` |
 | Admin · catálogo | `/admin/categorias`, `/admin/productos` (+ `/imagen`, `/importar`) |
 | Admin · surtido y stock | `/admin/sucursales/{id}/surtido`, `/stock/ajustes`, `/stock/movimientos`, `/cargas/previsualizar`, `/cargas/confirmar`, `/admin/cargas/plantilla` |
-| Admin · ventas e informes | `/admin/ventas` (anular, revisar observación), `/admin/turnos`, `/admin/integraciones/pendientes`, `/admin/integraciones/procesar`, `/admin/sucursales/{id}/reporte`, `/reporte.xlsx` |
+| Admin · ventas e informes | `/admin/ventas` (`anular` con PIN y nota de crédito, revisar observación, `boleta.pdf`, `email`, `integraciones/reintentar?paso=todos\|boleta\|softland\|email`), `/admin/turnos`, `/admin/integraciones/pendientes`, `/admin/integraciones/procesar`, `/admin/sucursales/{id}/reporte`, `/reporte.xlsx` |
 
 Todas las rutas llevan el prefijo `/api/v1`. Errores: `409` regla de negocio, `422` datos inválidos, `401` sin
 sesión, `403` sin permiso, `404` no existe; siempre con `{"detail": "mensaje"}`.

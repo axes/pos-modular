@@ -26,7 +26,7 @@ personas (p. ej. el docente) prueben el MVP desde un enlace.
    | `POS_SEED_ON_STARTUP` | `true` para cargar los datos de demostración la primera vez |
    | `POS_JWT_SECRET` | Opcional: si se omite se genera y se guarda en el volumen |
 
-   No configurar `POS_BLUELINE_*` ni `POS_SOFTLAND_*` en la demo pública: así las boletas y los envíos a Softland
+   No configurar `POS_BLUELINE_*`, `POS_SOFTLAND_*` ni `POS_SMTP_*` en la demo pública: así las boletas y los envíos a Softland
    quedan **simulados** y no se consumen folios reales.
 4. **Settings → Networking → Generate Domain** para obtener la URL pública (`https://…up.railway.app`).
 5. Verificar `https://…/health` (debe responder `"estado": "ok"` con la hora de Chile), la caja en `/` y la
@@ -37,9 +37,9 @@ personas (p. ej. el docente) prueben el MVP desde un enlace.
 | | |
 |---|---|
 | URL | https://pos-modular-production-5090d4e0.up.railway.app |
-| Rama desplegada | `staging` (Railway redespliega solo en cada push a esa rama) |
+| Rama desplegada | `staging` (Railway redespliega solo en cada push a esa rama). **Verificar** en *Settings → Source → Branch*: el 15-12-2026 el servicio desplegó commits de `main` |
 | Volumen | `/data` — verificado: los datos se conservan entre despliegues |
-| Integraciones | simuladas (sin `POS_BLUELINE_*` ni `POS_SOFTLAND_*`) |
+| Integraciones | simuladas (sin `POS_BLUELINE_*`, `POS_SOFTLAND_*` ni `POS_SMTP_*`) |
 | Contraseña de `admin` | la de `POS_ADMIN_PASSWORD` en Railway (no `admin1234`); la guarda quien administra el proyecto, fuera del repositorio |
 
 ### Publicar en staging
@@ -66,3 +66,5 @@ personas (p. ej. el docente) prueben el MVP desde un enlace.
 - Los PIN de demostración (`cajero1`/`1234`, `cajero2`/`5678`) son públicos en el README; cámbielos desde
   `/admin → Usuarios` si la URL se comparte fuera del equipo.
 - Vercel sigue publicando el prototipo de demostración (sin backend).
+- Migraciones: al iniciar se aplican solas. La base del volumen, creada antes de Alembic, se reconoce y se actualiza sin
+  perder datos (D-031). Antes de publicar un cambio con migraciones conviene descargar un respaldo del volumen.
