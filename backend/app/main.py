@@ -17,6 +17,7 @@ from app.migraciones import actualizar
 from app.models import Perfil, Usuario
 from app.routers import admin_catalogo, admin_org, admin_ventas, auth, caja, estado, health, productos
 from app.seed import seed
+from app.services import documentos
 from app.services.catalogo import media_dir
 from app.worker import cola
 
@@ -33,6 +34,9 @@ async def lifespan(_: FastAPI):
             seed(db)
         if not db.scalar(select(Usuario.id_usuario).where(Usuario.perfil == Perfil.administrador).limit(1)):
             log.warning("No hay administradores. Ejecute `python -m app init` (o `python -m app init --demo`).")
+    with SessionLocal() as db:
+        if liberados := documentos.liberar_en_proceso(db):
+            log.warning("Se liberaron %s envíos que quedaron a medias al detenerse el servidor.", liberados)
     cola.iniciar()
     yield
     cola.detener()

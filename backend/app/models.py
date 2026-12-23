@@ -108,6 +108,7 @@ class EstadoEmision(str, enum.Enum):
     folio_asignado = "folio_asignado"  # folio obtenido; falta generar el TED (se reintenta con el mismo folio)
     emitido = "emitido"
     error = "error"
+    anulado = "anulado"  # venta anulada antes de emitir: el folio asignado queda registrado y no se reintenta
 
 
 class EstadoSync(str, enum.Enum):
@@ -306,14 +307,22 @@ class Venta(Base):
     nota_revision: Mapped[str | None] = mapped_column(String(500))
     motivo_anulacion: Mapped[str | None] = mapped_column(String(300))
     id_usuario_anulacion: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id_usuario"))
+    fecha_anulacion: Mapped[datetime | None] = mapped_column(UTC())
+    folio_nota_credito: Mapped[int | None] = mapped_column(
+        Integer, unique=True, index=True
+    )  # NC emitida en el sistema tributario
+    stock_devuelto: Mapped[bool | None] = mapped_column()  # al anular: True repone stock, False lo da por perdido
 
     detalles: Mapped[list["DetalleVenta"]] = relationship(
         back_populates="venta", cascade="all, delete-orphan", order_by="DetalleVenta.id_detalle"
     )
     pagos: Mapped[list["Pago"]] = relationship(back_populates="venta", order_by="Pago.id_pago")
     documento: Mapped["DocumentoTributario | None"] = relationship(back_populates="venta", uselist=False)
+    sincronizacion: Mapped["SincronizacionERP | None"] = relationship(back_populates="venta", uselist=False)
+    envio_email: Mapped["EnvioEmail | None"] = relationship(back_populates="venta", uselist=False)
     terminal: Mapped[Terminal] = relationship()
     usuario: Mapped[Usuario | None] = relationship(foreign_keys=[id_usuario])
+    anulada_por: Mapped[Usuario | None] = relationship(foreign_keys=[id_usuario_anulacion])
 
 
 class DetalleVenta(Base):
@@ -417,4 +426,24 @@ class SincronizacionERP(Base):
     creado: Mapped[datetime] = mapped_column(UTC(), default=ahora)
     enviado: Mapped[datetime | None] = mapped_column(UTC())
 
-    venta: Mapped[Venta] = relationship()
+    venta: Mapped[Venta] = relationship(back_populates="sincronizacion")
+
+
+class EnvioEmail(Base):
+    """Envío de la boleta en PDF al email del cliente (solo si la venta tiene email)."""
+
+    __tablename__ = "envios_email"
+
+    id_envio: Mapped[int] = mapped_column(primary_key=True)
+    id_venta: Mapped[int] = mapped_column(ForeignKey("ventas.id_venta"), unique=True)
+    destinatario: Mapped[str] = mapped_column(String(120))
+    estado: Mapped[EstadoSync] = mapped_column(_enum(EstadoSync), default=EstadoSync.pendiente)
+    simulado: Mapped[bool] = mapped_column(default=False)
+    en_proceso: Mapped[bool] = mapped_column(default=False)
+    intentos: Mapped[int] = mapped_column(Integer, default=0)
+    id_mensaje: Mapped[str | None] = mapped_column(String(200))  # Message-ID entregado al servidor SMTP
+    ultimo_error: Mapped[str | None] = mapped_column(Text)
+    creado: Mapped[datetime] = mapped_column(UTC(), default=ahora)
+    enviado: Mapped[datetime | None] = mapped_column(UTC())
+
+    venta: Mapped[Venta] = relationship(back_populates="envio_email")

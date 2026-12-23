@@ -1,26 +1,11 @@
-import { useEffect, useState } from 'react'
-import { CheckCircle2, FileText, Printer, RotateCw } from 'lucide-react'
+import { useState } from 'react'
+import { CheckCircle2, FileText, Printer } from 'lucide-react'
 import Button from '../../components/Button'
-import Badge from '../../components/Badge'
-import { api, pesos } from '../api'
+import { abrirPdf, api, pesos } from '../api'
 import { Alerta, Campo, Input } from '../ui'
-import Ticket from './Ticket'
+import PasosIntegracion from '../Integraciones'
 
-const ESTADO = {
-  no_solicitado: ['neutral', 'Sin generar'],
-  pendiente: ['warn', 'En cola'],
-  folio_asignado: ['warn', 'Folio asignado, pendiente'],
-  error: ['danger', 'Error, en cola'],
-  emitido: ['success', 'Emitida'],
-}
-
-export function useEmisor() {
-  const [emisor, setEmisor] = useState(null)
-  useEffect(() => { api('caja', '/caja/emisor').then(setEmisor).catch(() => {}) }, [])
-  return emisor
-}
-
-export function PanelBoleta({ venta, setVenta, toast, emisor }) {
+export function PanelBoleta({ venta, setVenta, toast }) {
   const [email, setEmail] = useState(venta.email_cliente || '')
   const [enviando, setEnviando] = useState(false)
   const d = venta.documento
@@ -29,51 +14,50 @@ export function PanelBoleta({ venta, setVenta, toast, emisor }) {
     setEnviando(true)
     try {
       const doc = await api('caja', `/caja/ventas/${venta.id_venta}/boleta`, { method: 'POST', body: { email_cliente: email.trim() || null } })
-      const v = { ...venta, documento: doc, email_cliente: email.trim() || venta.email_cliente }
-      setVenta(v)
-      if (doc.estado === 'emitido') {
-        toast(`Boleta N° ${doc.folio} emitida${doc.simulado ? ' (simulada)' : ''}`)
-        setTimeout(() => window.print(), 400)
-      } else toast('No se pudo emitir ahora; la boleta quedó en cola y se enviará automáticamente.', 'aviso', 8000)
+      setVenta(await api('caja', `/caja/ventas/${venta.id_venta}`))
+      if (doc.estado === 'emitido') toast(`Boleta N° ${doc.folio} emitida${doc.simulado ? ' (simulada)' : ''}`)
+      else toast('No se pudo emitir ahora; la boleta quedó en cola y se enviará automáticamente.', 'aviso', 8000)
     } catch (e) {
       toast(e.message, 'error')
     } finally {
       setEnviando(false)
     }
   }
+  const imprimir = () => abrirPdf('caja', `/caja/ventas/${venta.id_venta}/boleta.pdf`, `boleta-${d.folio}.pdf`).catch((e) => toast(e.message, 'error'))
 
   if (!d) return null
-  const [tono, texto] = ESTADO[d.estado] || ['neutral', d.estado]
+  const emitida = d.estado === 'emitido'
   return (
     <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
-      <div className="flex items-center justify-between">
-        <h3 className="text-lg font-bold">Boleta electrónica</h3>
-        <Badge tone={tono}>{texto}{d.folio ? ` · N° ${d.folio}` : ''}</Badge>
-      </div>
+      <h3 className="text-lg font-bold">Boleta electrónica</h3>
       {d.simulado && <Alerta tono="aviso">Modo simulado: Blueline no está configurado. Este documento no tiene validez tributaria.</Alerta>}
-      {d.ultimo_error && d.estado !== 'emitido' && <Alerta tono="aviso">{d.ultimo_error}</Alerta>}
-      {d.estado !== 'emitido' ? (
+      {d.estado === 'no_solicitado' ? (
         <>
-          <Campo label="Email del cliente (opcional)"><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Campo>
-          <Button size="lg" className="w-full" icon={d.estado === 'no_solicitado' ? FileText : RotateCw} disabled={enviando} onClick={generar}>
-            {enviando ? 'Generando…' : d.estado === 'no_solicitado' ? 'Generar boleta' : 'Reintentar boleta'}
+          <Campo label="Email del cliente (opcional)" ayuda="Se le enviará la boleta en PDF.">
+            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="cliente@correo.cl" />
+          </Campo>
+          <Button size="lg" className="w-full" icon={FileText} disabled={enviando} onClick={generar}>
+            {enviando ? 'Generando…' : 'Generar boleta'}
           </Button>
         </>
       ) : (
-        <div className="grid gap-2 sm:grid-cols-2">
-          <Button icon={Printer} onClick={() => window.print()}>Imprimir boleta</Button>
-          {d.url_pdf ? <a href={d.url_pdf} target="_blank" rel="noreferrer" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border-2 border-navy-200 px-5 font-semibold text-navy-900 hover:bg-navy-50"><FileText className="size-5" /> Ver PDF</a>
-            : <Button variant="outline" disabled>PDF no disponible</Button>}
-        </div>
+        <>
+          <PasosIntegracion venta={venta} area="caja" onVenta={setVenta} toast={toast} />
+          {emitida && (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Button icon={Printer} onClick={imprimir}>Imprimir boleta (PDF)</Button>
+              {d.url_pdf ? <a href={d.url_pdf} target="_blank" rel="noreferrer" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border-2 border-navy-200 px-5 font-semibold text-navy-900 hover:bg-navy-50"><FileText className="size-5" /> PDF de Blueline</a>
+                : <Button variant="outline" disabled>PDF de Blueline no disponible</Button>}
+            </div>
+          )}
+        </>
       )}
-      {d.estado === 'emitido' && <Ticket venta={venta} emisor={emisor} />}
     </div>
   )
 }
 
 export default function Resultado({ venta: inicial, toast, onNueva }) {
   const [venta, setVenta] = useState(inicial)
-  const emisor = useEmisor()
   return (
     <div className="min-h-full bg-slate-50 p-5">
       <div className="mx-auto max-w-xl space-y-4">
@@ -84,7 +68,7 @@ export default function Resultado({ venta: inicial, toast, onNueva }) {
           {venta.pago?.vuelto > 0 && <p className="mt-2 text-2xl font-bold text-green-700">Vuelto: {pesos(venta.pago.vuelto)}</p>}
         </div>
         {venta.observacion && <Alerta tono="aviso">{venta.observacion}</Alerta>}
-        <PanelBoleta venta={venta} setVenta={setVenta} toast={toast} emisor={emisor} />
+        <PanelBoleta venta={venta} setVenta={setVenta} toast={toast} />
         <Button variant="success" size="xl" className="w-full" onClick={onNueva}>Nueva venta</Button>
       </div>
     </div>

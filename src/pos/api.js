@@ -82,6 +82,32 @@ export async function descargar(area, ruta, nombre) {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000)
 }
 
+// Abre un PDF protegido en otra pestaña. La pestaña se abre antes de pedir el archivo para que el
+// navegador no la bloquee como ventana emergente; si igual se bloquea, se descarga.
+export async function abrirPdf(area, ruta, nombre) {
+  const w = window.open('', '_blank')
+  try {
+    const r = await fetch(`/api/v1${ruta}`, { headers: { Authorization: `Bearer ${sesion.get(area)}` } })
+    if (!r.ok) {
+      let detalle = 'No se pudo generar el PDF'
+      try { detalle = (await r.json()).detail || detalle } catch { /* sin cuerpo */ }
+      throw new ApiError(r.status, detalle)
+    }
+    const url = URL.createObjectURL(await r.blob())
+    if (w) w.location.href = url
+    else {
+      const a = document.createElement('a')
+      a.href = url
+      a.download = nombre
+      a.click()
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60000)
+  } catch (e) {
+    w?.close()
+    throw e
+  }
+}
+
 const clp = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 })
 export const pesos = (n) => (n === null || n === undefined ? '—' : clp.format(n))
 const fh = new Intl.DateTimeFormat('es-CL', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Santiago' })

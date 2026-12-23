@@ -110,7 +110,7 @@ Sirve como insumo para actualizar los entregables de PEP801.
 
 ## D-025 · 2026-12-09 · Catálogo maestro, carga Excel, copia de eventos e informe
 - **Decisión:** el administrador gestiona productos (SKU = código Softland, código de barras separado, categoría, imagen guardada en el servidor) e importa el maestro desde Excel. La carga de stock y precios por sucursal se hace con Excel/CSV (SKU, Nombre Producto, Cantidad, Precio Normal, Precio Evento) en dos pasos: previsualización con errores y avisos, y confirmación todo-o-nada con documento de referencia (guía de despacho). Una sucursal nueva puede copiar surtido, precios, cajas y parámetros de otra (el stock parte en cero). El informe del evento muestra ventas, descuentos, stock final, movimientos, observaciones e integraciones, y se exporta a Excel con una hoja "Reingreso bodega".
-- **Fuera de alcance por ahora:** reingreso automático a bodega con autorización (módulo opcional futuro), cross-sell/up-sell, nota de crédito para anular ventas con boleta emitida.
+- **Fuera de alcance por ahora:** reingreso automático a bodega con autorización (módulo opcional futuro), cross-sell/up-sell. (La anulación con nota de crédito se incorporó en D-033.)
 
 ## D-026 · 2026-12-09 · Interfaz de operación conectada y prototipo como demostración
 - **Decisión:** la interfaz detecta si hay servidor POS (`/health`). Con servidor muestra la caja en `/` y la administración en `/admin` (ingreso, sucursales y cajas, surtido y stock con carga Excel, productos, usuarios, ventas, integraciones e informe con exportación). Sin servidor (Vercel) muestra el prototipo de demostración. El servidor devuelve la interfaz para rutas como `/admin/...`.
@@ -143,3 +143,21 @@ Sirve como insumo para actualizar los entregables de PEP801.
 - **Instalación:** `instalar.sh` / `instalar.ps1` compilan la interfaz, instalan dependencias y ejecutan `python -m app init`, que copia `.env.example` a `.env` si falta y crea el primer administrador. Ya no se cargan datos de demostración por defecto (`POS_SEED_ON_STARTUP=false`). La demo se obtiene con `python -m app init --demo` o con la variable en `true`.
 - **Respaldo:** `python -m app respaldo` genera un .zip con una copia consistente de la base (API de respaldo de SQLite) y las imágenes, sin detener el servidor.
 - **Motivo:** dejar una instalación reproducible para cualquier cliente y poder cambiar el modelo sin borrar datos reales.
+
+## D-032 · 2026-12-22 · Boleta en PDF, envío por email y estado por paso
+- **Decisión:** el flujo posterior al pago tiene tres pasos con estado propio: boleta (Blueline), registro en Softland y email al cliente (nuevo, tabla `envios_email`). Softland y email dependen solo de la boleta emitida; uno no espera al otro.
+- **Reintentos:** se puede reintentar un paso o el flujo completo, desde la caja (ventas de su caja) o desde `/admin`. Es idempotente: un paso completado no se repite, la boleta reutiliza el folio ya asignado y la cola sigue reintentando lo pendiente. Al iniciar el servidor se liberan pasos que quedaron tomados.
+- **Email:** lo envía el POS por SMTP (`POS_SMTP_*`) con la boleta en PDF adjunta. Sin servidor configurado queda simulado. El email puede agregarse o corregirse después de emitir y se reenvía.
+- **Impresión:** la impresora térmica se simula con un PDF de 80 mm generado en el servidor (`fpdf2`, timbre con `pdf417gen`). Reemplaza la impresión HTML del navegador, que se retira junto con la dependencia `bwip-js`.
+- **Riesgo conocido:** la API de Softland no recibe clave de idempotencia; si se pierde la respuesta de un envío exitoso, reintentar podría duplicar el registro.
+
+## D-033 · 2026-12-22 · Anulación por el total con nota de crédito
+- **Decisión:** el administrador anula una venta pagada siempre **por el total**, con motivo y **su PIN de autorización vigente**. Si la venta tiene boleta emitida, debe indicar el **folio de la nota de crédito** emitida en el sistema tributario (único por venta). Sin boleta emitida no corresponde nota de crédito.
+- **Stock:** se indica si los productos vuelven al stock. Siempre se registra el movimiento `anulacion_venta` que revierte la venta; si no vuelven, se agrega un `decremento` con motivo **pérdida** y la referencia a la NC. El informe no los cuenta como vendidos y los muestra como decremento.
+- **Historial:** la venta guarda fecha, administrador, motivo, folio de NC y si se devolvió el stock. Los envíos a Softland y emails que no alcanzaron a salir se cancelan; un folio asignado sin emitir queda como `anulado` y no se reintenta. Si la venta ya estaba en Softland se avisa que la NC debe registrarse allá.
+- **Fuera de alcance:** emitir la nota de crédito automáticamente en Blueline (DTE 61) y enviarla a Softland. Quedan en `docs/MEJORAS_FUTURAS.md`.
+
+## D-034 · 2026-12-22 · Formato del informe en Excel
+- **Decisión:** el Excel exportado tiene título y fecha de generación, encabezados destacados, paneles fijos, filtros y orientación horizontal ajustada al ancho. Montos en formato CLP (`$#,##0`), cantidades con separador de miles, folios sin separador, fechas como fecha de Excel (hora de Chile) y SKU y códigos de barras como texto, para que no se conviertan a notación científica.
+- **Totales:** las hojas de productos, reingreso, ventas, detalle y anulaciones tienen fila de total con `SUBTOTAL`, que respeta los filtros aplicados.
+- **Contenido nuevo:** hoja **Anulaciones** (folio de boleta y de nota de crédito, stock devuelto o pérdida, motivo y administrador); en Ventas, el estado de Softland y del email; en Resumen, ventas anuladas, total anulado y emails por estado.

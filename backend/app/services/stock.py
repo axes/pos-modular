@@ -170,6 +170,7 @@ def descontar_por_venta(db: Session, venta: Venta, permitir_sin_stock: bool) -> 
 
 
 def reponer_por_anulacion(db: Session, venta: Venta, id_usuario: int, motivo: str) -> None:
+    """Revierte los movimientos de la venta (los productos vuelven al stock)."""
     for d in venta.detalles:
         aplicar(
             db,
