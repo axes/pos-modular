@@ -41,6 +41,8 @@ def _consulta():
             selectinload(Venta.terminal),
             selectinload(Venta.usuario),
             selectinload(Venta.documento),
+            selectinload(Venta.sincronizacion),
+            selectinload(Venta.envio_email),
         )
     )
 
@@ -328,6 +330,12 @@ def documento_a_dict(doc: DocumentoTributario | None) -> dict | None:
     }
 
 
+def _integraciones(v: Venta) -> dict:
+    from app.services.documentos import estado_integraciones  # evita importación circular
+
+    return estado_integraciones(v)
+
+
 def venta_a_dict(v: Venta, advertencias: list[str] | None = None) -> dict:
     ultimo = v.pagos[-1] if v.pagos else None
     return {
@@ -364,6 +372,7 @@ def venta_a_dict(v: Venta, advertencias: list[str] | None = None) -> dict:
             "vuelto": ultimo.vuelto,
         },
         "documento": documento_a_dict(v.documento),
+        "integraciones": _integraciones(v),
         "advertencias": advertencias or [],
         "detalles": [
             {

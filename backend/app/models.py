@@ -312,6 +312,8 @@ class Venta(Base):
     )
     pagos: Mapped[list["Pago"]] = relationship(back_populates="venta", order_by="Pago.id_pago")
     documento: Mapped["DocumentoTributario | None"] = relationship(back_populates="venta", uselist=False)
+    sincronizacion: Mapped["SincronizacionERP | None"] = relationship(back_populates="venta", uselist=False)
+    envio_email: Mapped["EnvioEmail | None"] = relationship(back_populates="venta", uselist=False)
     terminal: Mapped[Terminal] = relationship()
     usuario: Mapped[Usuario | None] = relationship(foreign_keys=[id_usuario])
 
@@ -417,4 +419,24 @@ class SincronizacionERP(Base):
     creado: Mapped[datetime] = mapped_column(UTC(), default=ahora)
     enviado: Mapped[datetime | None] = mapped_column(UTC())
 
-    venta: Mapped[Venta] = relationship()
+    venta: Mapped[Venta] = relationship(back_populates="sincronizacion")
+
+
+class EnvioEmail(Base):
+    """Envío de la boleta en PDF al email del cliente (solo si la venta tiene email)."""
+
+    __tablename__ = "envios_email"
+
+    id_envio: Mapped[int] = mapped_column(primary_key=True)
+    id_venta: Mapped[int] = mapped_column(ForeignKey("ventas.id_venta"), unique=True)
+    destinatario: Mapped[str] = mapped_column(String(120))
+    estado: Mapped[EstadoSync] = mapped_column(_enum(EstadoSync), default=EstadoSync.pendiente)
+    simulado: Mapped[bool] = mapped_column(default=False)
+    en_proceso: Mapped[bool] = mapped_column(default=False)
+    intentos: Mapped[int] = mapped_column(Integer, default=0)
+    id_mensaje: Mapped[str | None] = mapped_column(String(200))  # Message-ID entregado al servidor SMTP
+    ultimo_error: Mapped[str | None] = mapped_column(Text)
+    creado: Mapped[datetime] = mapped_column(UTC(), default=ahora)
+    enviado: Mapped[datetime | None] = mapped_column(UTC())
+
+    venta: Mapped[Venta] = relationship(back_populates="envio_email")

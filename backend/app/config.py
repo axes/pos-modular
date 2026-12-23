@@ -41,6 +41,15 @@ class Settings(BaseSettings):
     internet_host: str = "1.1.1.1:443"
     estado_cache_segundos: int = 20
 
+    # --- Email de la boleta (SMTP). Sin servidor => modo SIMULADO. ---
+    smtp_host: str = ""
+    smtp_puerto: int = 587
+    smtp_seguridad: str = "starttls"  # starttls | ssl | ninguna
+    smtp_usuario: str = ""
+    smtp_password: str = ""
+    smtp_remitente: str = ""  # dirección From (por defecto, el usuario SMTP)
+    smtp_nombre_remitente: str = "Boletas POS"
+
     # --- Blueline (DTE). Sin URLs => modo SIMULADO. ---
     blueline_url_folio: str = ""
     blueline_url_ted: str = ""

@@ -76,6 +76,12 @@ class BoletaIn(BaseModel):
     email_cliente: str | None = Field(default=None, max_length=120, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
+class EmailIn(BaseModel):
+    """Email del cliente para enviar (o reenviar) la boleta. Vacío = quitar el email."""
+
+    email_cliente: str | None = Field(default=None, max_length=120, pattern=r"^([^@\s]+@[^@\s]+\.[^@\s]+)?$")
+
+
 class AnularIn(BaseModel):
     motivo: str = Field(min_length=5, max_length=300)
 
@@ -122,6 +128,27 @@ class DocumentoOut(BaseModel):
     emitido: FechaHora | None
 
 
+class PasoIntegracionOut(BaseModel):
+    estado: str  # ok | pendiente | en_proceso | error | no_aplica | no_solicitado
+    intentos: int
+    ultimo_error: str | None
+    fecha: FechaHora | None
+    simulado: bool
+    folio: int | None = None
+    destinatario: str | None = None
+
+
+class IntegracionesOut(BaseModel):
+    boleta: PasoIntegracionOut
+    softland: PasoIntegracionOut
+    email: PasoIntegracionOut
+
+
+class ReintentoOut(BaseModel):
+    integraciones: IntegracionesOut
+    documento: DocumentoOut | None
+
+
 class VentaOut(BaseModel):
     id_venta: int
     numero: str
@@ -146,6 +173,7 @@ class VentaOut(BaseModel):
     motivo_anulacion: str | None
     pago: PagoOut | None
     documento: DocumentoOut | None
+    integraciones: IntegracionesOut
     advertencias: list[str]
     detalles: list[DetalleOut]
 
