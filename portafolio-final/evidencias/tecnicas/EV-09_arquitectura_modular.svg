@@ -1,0 +1,199 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1180" viewBox="0 0 1600 1180" font-family="Inter, 'Segoe UI', Arial, sans-serif">
+  <defs>
+    <marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7b879c"/></marker>
+    <style>
+      .t{font-size:30px;font-weight:700;fill:#0f2a5c}
+      .s{font-size:15px;fill:#5b6b85}
+      .et{font-size:12.5px;font-weight:700;letter-spacing:1.2px;fill:#5b6b85}
+      .bt{font-size:15.5px;font-weight:700;fill:#0f1f3d}
+      .bd{font-size:12.5px;fill:#4a5a74}
+      .wh{font-size:14.5px;font-weight:700;fill:#fff}
+      .whs{font-size:11.5px;fill:#cfd8ea}
+      .box{fill:#fff;stroke:#c9d3e6;stroke-width:1.5}
+      .lin{stroke:#7b879c;stroke-width:2;fill:none}
+    </style>
+  </defs>
+  <rect width="1600" height="1180" fill="#fff"/>
+  <text x="40" y="56" class="t">POS Modular · Arquitectura del MVP</text>
+  <text x="40" y="82" class="s">Verificada contra el código de main @ 2bec9f8 (22-12-2026). Una sola aplicación sirve la interfaz y la API; las terminales usan el navegador.</text>
+
+  <!-- Terminales -->
+  <text x="40" y="122" class="et">TERMINALES (NAVEGADOR WEB)</text>
+  <g>
+    <rect x="40" y="134" width="350" height="76" rx="12" class="box"/>
+    <text x="56" y="160" class="bt">Caja en PC  ·  ruta /</text>
+    <text x="56" y="180" class="bd">Venta, cobro, turno · lector USB/Bluetooth</text>
+    <text x="56" y="197" class="bd">Boleta en PDF 80 mm (impresora simulada)</text>
+    <rect x="410" y="134" width="350" height="76" rx="12" class="box"/>
+    <text x="426" y="160" class="bt">Caja en teléfono o tablet</text>
+    <text x="426" y="180" class="bd">Vista móvil · lector con cámara</text>
+    <text x="426" y="197" class="bd">(la cámara requiere HTTPS)</text>
+    <rect x="780" y="134" width="350" height="76" rx="12" class="box"/>
+    <text x="796" y="160" class="bt">Administración  ·  ruta /admin</text>
+    <text x="796" y="180" class="bd">Login propio · sucursales, stock, ventas,</text>
+    <text x="796" y="197" class="bd">usuarios, informes y exportación Excel</text>
+    <rect x="1150" y="134" width="410" height="76" rx="12" fill="#fff" stroke="#a7b1c4" stroke-width="1.5" stroke-dasharray="6 5"/>
+    <text x="1166" y="160" class="bt" fill="#7b879c">Tótem de autoatención</text>
+    <text x="1166" y="180" class="bd">Solo en el prototipo de demostración;</text>
+    <text x="1166" y="197" class="bd">no conectado al backend (pendiente)</text>
+  </g>
+  <path d="M585 214 V 262" class="lin" marker-end="url(#f)"/>
+  <text x="600" y="246" class="bd">HTTP/HTTPS · API REST /api/v1 · JWT por perfil (cajero: usuario + PIN de 4 dígitos · admin: contraseña) · bloqueo tras 5 intentos fallidos</text>
+
+  <!-- Servidor -->
+  <rect x="40" y="270" width="1120" height="560" rx="18" fill="#f4f7fc" stroke="#0f2a5c" stroke-width="3"/>
+  <text x="62" y="304" class="bt" style="font-size:19px">Servidor POS Modular</text>
+  <text x="1138" y="304" class="bd" text-anchor="end">Python 3.10+ · FastAPI · Uvicorn · zona horaria America/Santiago</text>
+
+  <g>
+    <rect x="62" y="322" width="190" height="96" rx="10" fill="#0f2a5c"/>
+    <text x="76" y="352" class="wh">Interfaz</text>
+    <text x="76" y="372" class="whs">React 19 · Vite · Tailwind 4</text>
+    <text x="76" y="390" class="whs">compilada (dist/) y servida</text>
+    <text x="76" y="406" class="whs">por el mismo servidor</text>
+    <rect x="266" y="322" width="430" height="96" rx="10" class="box"/>
+    <text x="282" y="346" class="bt">Caja (src/pos/caja)</text>
+    <text x="282" y="366" class="bd">PIN y caja · catálogo · «Solo con stock» · cobro</text>
+    <text x="282" y="383" class="bd">tarjeta/efectivo · precio con PIN de admin</text>
+    <text x="282" y="400" class="bd">estado boleta / Softland / email con reintento</text>
+    <rect x="708" y="322" width="430" height="96" rx="10" class="box"/>
+    <text x="724" y="346" class="bt">Administración (src/pos/admin)</text>
+    <text x="724" y="366" class="bd">informe · sucursales y cajas · surtido y stock</text>
+    <text x="724" y="383" class="bd">productos · usuarios · ventas y anulación</text>
+    <text x="724" y="400" class="bd">Sin backend: muestra el prototipo de demostración</text>
+  </g>
+
+  <g>
+    <rect x="62" y="432" width="190" height="72" rx="10" fill="#0f2a5c"/>
+    <text x="76" y="462" class="wh">API (routers)</text>
+    <text x="76" y="482" class="whs">8 módulos · OpenAPI en /docs</text>
+    <g font-size="12.5">
+      <rect x="266" y="432" width="134" height="72" rx="9" class="box"/><text x="278" y="458" class="bt" style="font-size:13.5px">auth</text><text x="278" y="477" class="bd">login caja/admin</text><text x="278" y="493" class="bd">selección de caja</text>
+      <rect x="408" y="432" width="134" height="72" rx="9" class="box"/><text x="420" y="458" class="bt" style="font-size:13.5px">caja</text><text x="420" y="477" class="bd">turno, ventas,</text><text x="420" y="493" class="bd">pago, boleta, PDF</text>
+      <rect x="550" y="432" width="134" height="72" rx="9" class="box"/><text x="562" y="458" class="bt" style="font-size:13.5px">admin_org</text><text x="562" y="477" class="bd">sucursales, cajas,</text><text x="562" y="493" class="bd">usuarios, PIN</text>
+      <rect x="692" y="432" width="134" height="72" rx="9" class="box"/><text x="704" y="458" class="bt" style="font-size:13.5px">admin_catalogo</text><text x="704" y="477" class="bd">productos, surtido,</text><text x="704" y="493" class="bd">stock, cargas Excel</text>
+      <rect x="834" y="432" width="134" height="72" rx="9" class="box"/><text x="846" y="458" class="bt" style="font-size:13.5px">admin_ventas</text><text x="846" y="477" class="bd">ventas, anulación,</text><text x="846" y="493" class="bd">reintentos, informe</text>
+      <rect x="976" y="432" width="162" height="72" rx="9" class="box"/><text x="988" y="458" class="bt" style="font-size:13.5px">estado · health</text><text x="988" y="477" class="bd">semáforo de conexiones</text><text x="988" y="493" class="bd">productos (público)</text>
+    </g>
+  </g>
+
+  <g>
+    <rect x="62" y="518" width="190" height="122" rx="10" fill="#0f2a5c"/>
+    <text x="76" y="548" class="wh">Servicios</text>
+    <text x="76" y="568" class="whs">reglas de negocio</text>
+    <text x="76" y="586" class="whs">montos en CLP enteros</text>
+    <text x="76" y="604" class="whs">calculados en el servidor</text>
+    <rect x="266" y="518" width="280" height="122" rx="10" class="box"/>
+    <text x="282" y="542" class="bt">Operación de caja</text>
+    <text x="282" y="562" class="bd">ventas · turnos · stock (descuento al pagar,</text>
+    <text x="282" y="579" class="bd">venta sin stock con observación) · auth</text>
+    <text x="282" y="596" class="bd">(PIN de autorización con vencimiento)</text>
+    <text x="282" y="613" class="bd">anulación: reversa o pérdida en el historial</text>
+    <rect x="556" y="518" width="280" height="122" rx="10" class="box"/>
+    <text x="572" y="542" class="bt">Gestión e informes</text>
+    <text x="572" y="562" class="bd">sucursales (copia de evento) · catálogo</text>
+    <text x="572" y="579" class="bd">surtido y precios por sucursal · cargas</text>
+    <text x="572" y="596" class="bd">Excel (previsualizar/confirmar) · usuarios</text>
+    <text x="572" y="613" class="bd">reportes y exportación Excel (9 hojas)</text>
+    <rect x="846" y="518" width="292" height="122" rx="10" class="box"/>
+    <text x="862" y="542" class="bt">Flujo posterior al pago</text>
+    <text x="862" y="562" class="bd">documentos: boleta → Softland → email</text>
+    <text x="862" y="579" class="bd">estado por paso · reintento idempotente</text>
+    <text x="862" y="596" class="bd">boleta_pdf (fpdf2 + timbre PDF417)</text>
+    <text x="862" y="613" class="bd">worker: cola en segundo plano</text>
+  </g>
+
+  <g>
+    <rect x="62" y="654" width="190" height="156" rx="10" fill="#0f2a5c"/>
+    <text x="76" y="684" class="wh">Datos</text>
+    <text x="76" y="704" class="whs">persistencia local</text>
+    <rect x="266" y="654" width="420" height="156" rx="10" class="box"/>
+    <text x="282" y="680" class="bt">SQLite (modo WAL) · SQLAlchemy 2</text>
+    <text x="282" y="700" class="bd">16 tablas: productos, sucursales, terminales, usuarios,</text>
+    <text x="282" y="717" class="bd">turnos, ventas, pagos, stock por sucursal, movimientos,</text>
+    <text x="282" y="734" class="bd">cargas, ajustes de precio, documentos, envíos ERP y email</text>
+    <text x="282" y="757" class="bd">Migraciones Alembic 0001 → 0003, aplicadas al iniciar</text>
+    <text x="282" y="774" class="bd">Fechas en UTC; se muestran en hora de Chile</text>
+    <rect x="700" y="654" width="438" height="156" rx="10" class="box"/>
+    <text x="716" y="680" class="bt">Archivos y operación</text>
+    <text x="716" y="700" class="bd">media/: imágenes de productos</text>
+    <text x="716" y="717" class="bd">backend/.env: emisor, URLs y credenciales (fuera de Git)</text>
+    <text x="716" y="740" class="bd">python -m app init · migrar · respaldo (.zip)</text>
+    <text x="716" y="757" class="bd">instalar.sh / instalar.ps1</text>
+    <text x="716" y="780" class="bd">Sin URL configurada, cada integración queda simulada</text>
+  </g>
+
+  <!-- Integraciones -->
+  <text x="1190" y="290" class="et">SERVICIOS EXTERNOS</text>
+  <g>
+    <rect x="1190" y="302" width="370" height="104" rx="12" fill="#fff8eb" stroke="#e7b75f" stroke-width="1.5"/>
+    <text x="1206" y="328" class="bt">Blueline · boleta electrónica (DTE 39)</text>
+    <text x="1206" y="348" class="bd">Adaptador implementado: folio y timbre.</text>
+    <text x="1206" y="365" class="bd">En staging y pruebas: SIMULADO.</text>
+    <rect x="1206" y="377" width="222" height="20" rx="10" fill="#fdecc8"/><text x="1216" y="391" font-size="11.5" font-weight="700" fill="#92580b">Falta validar con endpoint real</text>
+
+    <rect x="1190" y="418" width="370" height="104" rx="12" fill="#fff8eb" stroke="#e7b75f" stroke-width="1.5"/>
+    <text x="1206" y="444" class="bt">Softland ERP · API propia (Bearer)</text>
+    <text x="1206" y="464" class="bd">Adaptador implementado: envío de la venta.</text>
+    <text x="1206" y="481" class="bd">En staging y pruebas: SIMULADO.</text>
+    <rect x="1206" y="493" width="222" height="20" rx="10" fill="#fdecc8"/><text x="1216" y="507" font-size="11.5" font-weight="700" fill="#92580b">Falta validar con endpoint real</text>
+
+    <rect x="1190" y="534" width="370" height="104" rx="12" fill="#f1f8ef" stroke="#8cc084" stroke-width="1.5"/>
+    <text x="1206" y="560" class="bt">Email al cliente · SMTP</text>
+    <text x="1206" y="580" class="bd">Implementado: boleta PDF adjunta. Probado con</text>
+    <text x="1206" y="597" class="bd">un servidor SMTP local; sin servidor = simulado.</text>
+    <rect x="1206" y="609" width="230" height="20" rx="10" fill="#dcefd8"/><text x="1216" y="623" font-size="11.5" font-weight="700" fill="#2f6b27">Falta probar con SMTP real (TLS)</text>
+
+    <rect x="1190" y="650" width="370" height="104" rx="12" fill="#fff" stroke="#a7b1c4" stroke-width="1.5" stroke-dasharray="6 5"/>
+    <text x="1206" y="676" class="bt" fill="#5b6b85">Transbank Smart POS</text>
+    <text x="1206" y="696" class="bd">No integrado: se cobra en la máquina y el</text>
+    <text x="1206" y="713" class="bd">cajero ingresa el código del voucher.</text>
+    <rect x="1206" y="725" width="252" height="20" rx="10" fill="#eef0f4"/><text x="1216" y="739" font-size="11.5" font-weight="700" fill="#5b6b85">Pendiente: requiere el kit (SDK) del Smart POS</text>
+  </g>
+  <path d="M1160 580 H 1186" class="lin" marker-end="url(#f)"/>
+  <text x="1190" y="778" class="bd">La cola llama a los servicios; la venta no se</text>
+  <text x="1190" y="795" class="bd">detiene si no responden (reintento automático).</text>
+
+  <!-- Ambientes -->
+  <text x="40" y="866" class="et">AMBIENTES Y REPOSITORIO</text>
+  <g>
+    <rect x="40" y="878" width="372" height="196" rx="14" fill="#f0fbf3" stroke="#16a34a" stroke-width="2"/>
+    <text x="58" y="906" class="bt">Red local (uso previsto en eventos)</text>
+    <text x="58" y="928" class="bd">Un PC ejecuta el servidor (puede ser la Caja 1);</text>
+    <text x="58" y="945" class="bd">las otras cajas abren http://IP-DEL-SERVIDOR:8000.</text>
+    <text x="58" y="962" class="bd">Vende sin internet; la cola espera la conexión.</text>
+    <text x="58" y="985" class="bd">Verificado en pruebas locales; sin piloto en un</text>
+    <text x="58" y="1002" class="bd">evento real. Sin HTTPS local (cámara no disponible).</text>
+
+    <rect x="430" y="878" width="372" height="196" rx="14" fill="#f6f1ff" stroke="#7c3aed" stroke-width="2"/>
+    <text x="448" y="906" class="bt">Railway · staging del MVP</text>
+    <text x="448" y="928" class="bd">Docker multi-etapa (interfaz + API) con</text>
+    <text x="448" y="945" class="bd">volumen /data para la base y las imágenes.</text>
+    <text x="448" y="962" class="bd">HTTPS · datos de demostración ·</text>
+    <text x="448" y="979" class="bd">integraciones simuladas.</text>
+    <text x="448" y="1002" class="bd">pos-modular-production-5090d4e0.up.railway.app</text>
+
+    <rect x="820" y="878" width="360" height="196" rx="14" fill="#eff5ff" stroke="#2563eb" stroke-width="2"/>
+    <text x="838" y="906" class="bt">Vercel · prototipo original</text>
+    <text x="838" y="928" class="bd">Solo la interfaz, sin backend: muestra el</text>
+    <text x="838" y="945" class="bd">prototipo navegable del Entregable II con</text>
+    <text x="838" y="962" class="bd">datos ficticios (incluye el tótem).</text>
+    <text x="838" y="1002" class="bd">pos-modular-ten.vercel.app</text>
+
+    <rect x="1198" y="878" width="362" height="196" rx="14" fill="#f7f7f8" stroke="#3f3f46" stroke-width="2"/>
+    <text x="1216" y="906" class="bt">GitHub · axes/pos-modular</text>
+    <text x="1216" y="928" class="bd">Repositorio público · ramas por tarea y</text>
+    <text x="1216" y="945" class="bd">pull requests (12 integrados a la fecha).</text>
+    <text x="1216" y="962" class="bd">GitHub Actions: ruff + pytest en Python 3.10</text>
+    <text x="1216" y="979" class="bd">en cada cambio del backend.</text>
+    <text x="1216" y="1002" class="bd">Decisiones: docs/DECISIONES.md</text><text x="1216" y="1019" class="bd">(D-001 a D-034)</text>
+  </g>
+
+  <g font-size="13" fill="#5b6b85">
+    <rect x="40" y="1110" width="16" height="12" rx="3" fill="#0f2a5c"/><text x="64" y="1121">Capa del servidor</text>
+    <rect x="220" y="1110" width="16" height="12" rx="3" fill="#fdecc8" stroke="#e7b75f"/><text x="244" y="1121">Adaptador implementado, simulado en pruebas</text>
+    <rect x="590" y="1110" width="16" height="12" rx="3" fill="#dcefd8" stroke="#8cc084"/><text x="614" y="1121">Implementado y probado localmente</text>
+    <rect x="890" y="1110" width="16" height="12" rx="3" fill="#fff" stroke="#a7b1c4" stroke-dasharray="3 2"/><text x="914" y="1121">Pendiente o fuera del MVP</text>
+    <text x="40" y="1152">Fuente: código y documentación del repositorio. Las integraciones reales requieren credenciales en backend/.env, que no forman parte del repositorio.</text>
+  </g>
+</svg>
