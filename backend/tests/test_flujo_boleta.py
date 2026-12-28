@@ -84,7 +84,7 @@ def test_falla_softland_y_se_reintenta_solo_ese_paso(client, caja_h, admin_h, sr
     iv = _boleta(client, caja_h, "cliente@example.com")
     i = _integ(client, admin_h, iv)
     assert i["boleta"]["estado"] == "ok" and i["email"]["estado"] == "ok"  # el email no depende de Softland
-    assert i["softland"]["estado"] == "error" and "HTTP 500" in i["softland"]["ultimo_error"]
+    assert i["softland"]["estado"] == "error" and "SOFTLAND_OCUPADO" in i["softland"]["ultimo_error"]
     pend = client.get("/api/v1/admin/integraciones/pendientes", headers=admin_h).json()
     assert [p["id_venta"] for p in pend["erp"]] == [iv]
     r = client.post(f"/api/v1/admin/ventas/{iv}/integraciones/reintentar?paso=softland", headers=admin_h).json()

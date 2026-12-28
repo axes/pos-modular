@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -70,14 +72,15 @@ class Settings(BaseSettings):
     dte_receptor_nombre: str = "Cliente Generico"
     dte_correo_receptor_defecto: str = "noreply@example.com"
 
-    # --- Softland (API propia). Sin URL => modo SIMULADO. ---
-    softland_url: str = ""
-    softland_token: str = ""
-    erp_cod_bodega: str = "EVE"
+    # --- Softland vía API-Bridges-Write (boletas simples). Sin URL => modo SIMULADO. ---
+    # URL base del servicio, sin la ruta (p. ej. http://127.0.0.1:8010 si el POS corre en el mismo servidor).
+    softland_write_url: str = ""
+    # Base de destino: "prueba" o "devir". Debe coincidir con la base del token (cada token sirve para una sola).
+    softland_base: Literal["prueba", "devir"] = "prueba"
+    softland_token: str = ""  # token de escritura (abw_...). Solo en .env; nunca se registra en logs.
+    erp_cod_bodega: str = "EVE"  # por defecto; cada sucursal puede definir el suyo. Debe estar entre las del token.
     erp_cod_vendedor: str = "VEV"
     erp_cod_aux: str = "AUXTIENDA"
-    erp_usuario: str = "pos_user"
-    erp_oc_numero: str = "0000"
 
 
 settings = Settings()

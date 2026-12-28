@@ -14,12 +14,25 @@ from tests.conftest import add, nueva_venta, pagar_tarjeta, venta_pagada
 TED_ESCAPADO = '&amp;lt;TED version=\\"1.0\\"&amp;gt;&amp;lt;DD&amp;gt;&amp;lt;F&amp;gt;61948&amp;lt;/F&amp;gt;&amp;lt;/DD&amp;gt;&amp;lt;/TED&amp;gt;'  # noqa: E501
 
 
+SL = "/api/v1/write/prueba/boletas-simples"  # API-Bridges-Write, base PRUEBA
+TOKEN = "abw_token-de-prueba"
+
+
+def _error(status: int, code: str, message: str = "Error de prueba") -> httpx.Response:
+    return httpx.Response(status, json={"error": {"code": code, "message": message}, "metadata": {"request_id": "r-e"}})
+
+
 class Servidor:
+    """Blueline y API-Bridges-Write simulados, con las respuestas del contrato."""
+
     def __init__(self):
         self.llamadas = []
         self.fallar_ted = 0
         self.sin_red = False
-        self.fallar_softland = 0
+        self.fallar_softland = 0  # cantidad de 503 SOFTLAND_OCUPADO antes de registrar
+        self.respuestas_softland = []  # (status, code) a devolver antes de registrar
+        self.folios_softland = {}  # folio tipo B ya registrado -> nro_int
+        self.nro_int = 5000
         self.folio = 61948
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -47,14 +60,30 @@ class Servidor:
                     "glosa": "Procesamiento OK",
                 },
             )
-        if request.url.path == "/softland":
+        if request.url.path == SL:
+            if request.headers.get("authorization") != f"Bearer {TOKEN}":
+                return _error(401, "AUTH_INVALID")
+            if self.respuestas_softland:
+                return _error(*self.respuestas_softland.pop(0))
             if self.fallar_softland:
                 self.fallar_softland -= 1
-                return httpx.Response(500, text="Error interno de prueba")
-            return httpx.Response(200, json={"ok": True})
+                return _error(503, "SOFTLAND_OCUPADO", "No alcanzó a escribir")
+            folio = cuerpo["folio"]
+            if folio in self.folios_softland:
+                return _error(409, "BOLETA_FOLIO_EXISTE", "El folio tipo B ya existe")
+            self.nro_int += 1
+            self.folios_softland[folio] = self.nro_int
+            return httpx.Response(
+                201,
+                json={
+                    "data": {"base": "prueba", "tipo": "B", "folio": folio, "nro_int": self.nro_int},
+                    "metadata": {"request_id": "r-1"},
+                },
+            )
         return httpx.Response(404)
 
     def de(self, ruta):
+        ruta = SL if ruta == "/softland" else ruta
         return [c for c in self.llamadas if c[0] == ruta]
 
 
@@ -63,8 +92,9 @@ def srv(monkeypatch):
     s = Servidor()
     monkeypatch.setattr(settings, "blueline_url_folio", "http://blueline.test/folio")
     monkeypatch.setattr(settings, "blueline_url_ted", "http://blueline.test/ted")
-    monkeypatch.setattr(settings, "softland_url", "http://softland.test/softland")
-    monkeypatch.setattr(settings, "softland_token", "token-de-prueba")
+    monkeypatch.setattr(settings, "softland_write_url", "http://127.0.0.1:8010")
+    monkeypatch.setattr(settings, "softland_base", "prueba")
+    monkeypatch.setattr(settings, "softland_token", TOKEN)
     monkeypatch.setattr(settings, "dte_rut_emisor", "11111111-1")
     monkeypatch.setattr(documentos, "cliente_http", lambda: httpx.Client(transport=httpx.MockTransport(s)))
     return s
@@ -102,11 +132,11 @@ def test_boleta_y_softland_flujo_completo(client, caja_h, admin_h, srv):
     assert ted["Detalle"][1]["VlrCodigo"] == "JM-5002" and ted["Detalle"][1]["QtyItem"] == "2"
     assert ted["Encabezado"]["Receptor"]["CorreoRecep"] == "c@example.com"
     assert ted["Encabezado"]["IdDoc"]["FchEmis"] == v["fecha_hora"][:10]
-    # Softland: mismos datos, Bearer token, bodega de la sucursal
+    # Softland (API-Bridges-Write): mismos datos, Bearer token, bodega de la sucursal
     path, body, autorizacion = srv.de("/softland")[0]
-    assert autorizacion == "Bearer token-de-prueba"
+    assert autorizacion == f"Bearer {TOKEN}"
     assert body["folio"] == 61949 and body["total"] == 43970 and body["neto_afecto"] == 36950 and body["iva"] == 7020
-    assert body["cod_bodega"] == "EVE" and body["fecha"].endswith("T00:00:00")
+    assert body["cod_bodega"] == "EVE" and body["fecha"] == v["fecha_hora"][:10]
     assert [p["cod_prod"] for p in body["productos"]] == ["JM-1002", "JM-5002"]
     assert client.get("/api/v1/admin/integraciones/pendientes", headers=admin_h).json() == {
         "boletas": [],

@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.errors import ConflictoRegla, DatoInvalido, NoEncontrado
+from app.integraciones.softland import CODIGOS_REVISAR
 from app.models import (
     AjustePrecio,
     DetalleVenta,
@@ -319,8 +320,16 @@ def anular(
         # Los envíos que no alcanzaron a salir ya no corresponden.
         for modelo in (SincronizacionERP, EnvioEmail):
             fila = db.scalar(select(modelo).where(modelo.id_venta == v.id_venta))
-            if fila and fila.estado != EstadoSync.enviado:
+            puede_estar = (  # 409: el folio ya existía en Softland
+                modelo is SincronizacionERP
+                and fila is not None
+                and fila.estado == EstadoSync.error
+                and fila.codigo_error in CODIGOS_REVISAR
+            )
+            if fila and fila.estado != EstadoSync.enviado and not puede_estar:
                 db.delete(fila)
+            elif puede_estar:
+                avisos.append("Softland ya tenía el folio de la boleta: verifíquelo y registre ahí la nota de crédito.")
             elif fila and modelo is SincronizacionERP:
                 avisos.append("La venta ya estaba registrada en Softland: registre allí la nota de crédito.")
         db.commit()

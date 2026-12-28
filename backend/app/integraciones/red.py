@@ -5,6 +5,7 @@ import time
 from urllib.parse import urlparse
 
 from app.config import settings
+from app.integraciones import softland
 
 _cache: dict[str, tuple[float, dict]] = {}
 
@@ -45,6 +46,16 @@ def _estado(nombre: str, url: str) -> dict:
     }
 
 
+def _estado_softland() -> dict:
+    """API-Bridges-Write tiene /health sin token ni SQL: se usa en vez de la verificación TCP."""
+    if softland.simulado():
+        return {"servicio": "softland", "estado": "simulado", "detalle": "Sin URL configurada (modo simulado)"}
+    inicio = time.monotonic()
+    r = softland.salud()
+    ms = round((time.monotonic() - inicio) * 1000) if r["estado"] == "ok" else None
+    return {"servicio": "softland", "latencia_ms": ms, **r}
+
+
 def estado_conexiones(forzar: bool = False) -> dict:
     ahora = time.monotonic()
     if not forzar and "todo" in _cache and ahora - _cache["todo"][0] < settings.estado_cache_segundos:
@@ -52,7 +63,7 @@ def estado_conexiones(forzar: bool = False) -> dict:
     resultado = {
         "internet": _estado("internet", settings.internet_host),
         "blueline": _estado("blueline", settings.blueline_url_ted or settings.blueline_url_folio),
-        "softland": _estado("softland", settings.softland_url),
+        "softland": _estado_softland(),
         "transbank": {
             "servicio": "transbank",
             "estado": "externo",

@@ -16,7 +16,9 @@ settings.jwt_secret = "secreto-de-pruebas-con-largo-suficiente-para-hs256"
 security._CLAVE = None
 settings.blueline_url_folio = ""
 settings.blueline_url_ted = ""
-settings.softland_url = ""
+settings.softland_write_url = ""
+settings.softland_token = ""
+settings.softland_base = "prueba"
 
 ADMIN = {"username": "admin", "password": settings.admin_password}
 PIN_AUT = "2468"

@@ -13,6 +13,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import TypeDecorator
@@ -423,6 +424,12 @@ class SincronizacionERP(Base):
     payload: Mapped[str | None] = mapped_column(Text)  # JSON enviado (respaldo para auditoría)
     respuesta: Mapped[str | None] = mapped_column(Text)
     ultimo_error: Mapped[str | None] = mapped_column(Text)
+    # API-Bridges-Write: código de error del servicio, si se puede reintentar y datos del registro creado
+    codigo_error: Mapped[str | None] = mapped_column(String(40))
+    reintentable: Mapped[bool] = mapped_column(default=True, server_default=true())
+    nro_int: Mapped[int | None] = mapped_column(Integer)  # correlativo interno que asigna Softland
+    base: Mapped[str | None] = mapped_column(String(10))  # prueba | devir
+    request_id: Mapped[str | None] = mapped_column(String(80))
     creado: Mapped[datetime] = mapped_column(UTC(), default=ahora)
     enviado: Mapped[datetime | None] = mapped_column(UTC())
 
