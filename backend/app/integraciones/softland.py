@@ -164,8 +164,7 @@ def validar(p: dict) -> None:
         n = len(productos) if isinstance(productos, list) else 0
         e.append(f"productos: tiene {n} líneas (entre 1 y 40); registrar a mano en Softland")
         productos = productos if isinstance(productos, list) else []
-    suma_lineas = Decimal(0)
-    suma_redondeadas = 0
+    suma_redondeadas = 0  # como el servicio: cada línea redondeada a peso (0,5 hacia arriba), luego la suma
     for i, ln in enumerate(productos, 1):
         if not isinstance(ln, dict):
             e.append(f"productos[{i}]: debe ser un objeto")
@@ -186,9 +185,7 @@ def validar(p: dict) -> None:
             e.append(f"productos[{i}].precio_unitario: debe ser neto, mayor o igual a 0 y hasta 4 decimales")
             numeros_ok = False
         if numeros_ok:
-            linea = Decimal(str(q)) * Decimal(str(pu))
-            suma_lineas += linea
-            suma_redondeadas += _redondear(linea)
+            suma_redondeadas += _redondear(Decimal(str(q)) * Decimal(str(pu)))
 
     # Cuadratura
     if all(_es_entero(p[c]) for c in ("neto_afecto", "iva", "total", "sub_total")):
@@ -197,8 +194,8 @@ def validar(p: dict) -> None:
             e.append("cuadratura: neto_afecto + iva no es igual a total")
         if p["sub_total"] != neto:
             e.append("cuadratura: sub_total no es igual a neto_afecto")
-        if productos and (abs(_redondear(suma_lineas) - neto) > 1 or abs(suma_redondeadas - neto) > 1):
-            e.append("cuadratura: la suma de las líneas difiere del neto en más de 1 peso")
+        if productos and abs(suma_redondeadas - neto) > 1:
+            e.append("cuadratura: la suma de las líneas redondeadas difiere del neto en más de 1 peso")
         if abs(_redondear(Decimal(neto) * Decimal("0.19")) - p["iva"]) > 1:
             e.append("cuadratura: el IVA difiere del 19 % del neto en más de 1 peso")
     if len(cuerpo(p)) > MAX_BYTES:

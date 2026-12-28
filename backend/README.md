@@ -109,6 +109,11 @@ recibe boletas simples ya emitidas en Blueline:
   reintenta con el mismo cuerpo. **401, 403, 413 y 422**: el paso queda en error sin reintento automático hasta que
   se corrija el dato o la configuración y el administrador lo reintente.
 - El token y el email del cliente no se escriben en logs ni en los mensajes de error.
+- **Acceso pendiente:** el POS corre en un laptop que en cada evento tiene otra IP (router móvil), y el servicio escucha
+  solo en `127.0.0.1:8010` del servidor `192.168.100.85`. Todavía no está definido cómo llegará el laptop al servicio,
+  por eso `POS_SOFTLAND_WRITE_URL` queda vacía por defecto.
+- **Modo simulado** (`POS_SOFTLAND_WRITE_URL` vacía): el paso Softland se marca como completado "(simulado)", pero
+  **no se registra nada en Softland**. Esas boletas no quedan en el ERP.
 
 ## Endpoints principales
 

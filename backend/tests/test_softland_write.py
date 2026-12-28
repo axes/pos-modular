@@ -326,6 +326,18 @@ def test_lineas_productos():
             softland.validar(p)
 
 
+def test_cuadratura_usa_la_suma_de_lineas_redondeadas():
+    """10 líneas de $0,4: sin redondear suman $4, pero redondeadas suman $0, a 1 peso del neto ($1).
+
+    API-Bridges-Write compara solo la suma de las líneas redondeadas, así que esta boleta se acepta.
+    """
+    ln = {"cod_prod": "JM-1", "cantidad": 1, "precio_unitario": 0.4, "descripcion": "Producto"}
+    softland.validar(ejemplo(productos=[dict(ln) for _ in range(10)], neto_afecto=1, sub_total=1, iva=0, total=1))
+    # con neto $2, las líneas redondeadas ($0) quedan a 2 pesos: se rechaza
+    with pytest.raises(softland.ErrorSoftland, match="líneas redondeadas"):
+        softland.validar(ejemplo(productos=[dict(ln) for _ in range(10)], neto_afecto=2, sub_total=2, iva=0, total=2))
+
+
 def test_lineas_que_no_suman_el_neto():
     p = ejemplo()
     p["productos"][0]["precio_unitario"] = 1680.6723  # el ejemplo del contrato: 3 x 1.680,67 no da 14.286

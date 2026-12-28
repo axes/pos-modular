@@ -217,7 +217,7 @@ def procesar_erp(db: Session, id_sync: int) -> None:
         sync.base = settings.softland_base
         if softland.simulado():
             sync.simulado = True
-            sync.respuesta = "SIMULADO: sin URL de API-Bridges-Write configurada"
+            sync.respuesta = "SIMULADO: sin URL de API-Bridges-Write; no se registró nada en Softland"
         else:
             with cliente_http() as client:
                 reg = softland.enviar(client, payload)
