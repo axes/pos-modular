@@ -9,7 +9,7 @@ import { Alerta, Campo, Input, Select, Spinner, Textarea, useCarga } from '../ui
 import { SelectorSucursal, Tabla, Tarjeta, Titulo } from './comunes'
 
 const TONO = { pagada: 'success', abierta: 'info', cancelada: 'neutral', anulada: 'danger' }
-const PUNTO = { ok: 'bg-green-500', pendiente: 'bg-amber-400', en_proceso: 'bg-navy-400', error: 'bg-red-500' }
+const PUNTO = { ok: 'bg-green-500', pendiente: 'bg-amber-400', en_proceso: 'bg-navy-400', error: 'bg-red-500', revisar: 'bg-orange-500' }
 
 // Resumen compacto de boleta · Softland · email para la tabla de ventas.
 function ResumenIntegraciones({ v }) {

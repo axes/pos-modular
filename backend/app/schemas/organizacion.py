@@ -5,6 +5,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.models import EstadoSucursal, Perfil, TipoSucursal, TipoTerminal
 from app.tiempo import FechaHora
 
+# Códigos de Softland para API-Bridges-Write: sin espacios (bodega y auxiliar hasta 10, vendedor hasta 4).
+SIN_ESPACIOS = r"^\S+$"
+
 
 class SucursalIn(BaseModel):
     nombre: str = Field(min_length=2, max_length=100, examples=["Feria del Libro 2027"])
@@ -13,9 +16,9 @@ class SucursalIn(BaseModel):
     fecha_inicio: date | None = None
     fecha_fin: date | None = None
     permitir_venta_sin_stock: bool | None = None
-    erp_cod_bodega: str | None = Field(default=None, max_length=20)
-    erp_cod_vendedor: str | None = Field(default=None, max_length=20)
-    erp_cod_aux: str | None = Field(default=None, max_length=30)
+    erp_cod_bodega: str | None = Field(default=None, max_length=10, pattern=SIN_ESPACIOS)
+    erp_cod_vendedor: str | None = Field(default=None, max_length=4, pattern=SIN_ESPACIOS)
+    erp_cod_aux: str | None = Field(default=None, max_length=10, pattern=SIN_ESPACIOS)
     copiar_de: int | None = Field(default=None, description="Copia surtido, precios, cajas y parámetros (stock en 0)")
 
 
@@ -27,9 +30,9 @@ class SucursalCambios(BaseModel):
     fecha_fin: date | None = None
     estado: EstadoSucursal | None = None
     permitir_venta_sin_stock: bool | None = None
-    erp_cod_bodega: str | None = Field(default=None, max_length=20)
-    erp_cod_vendedor: str | None = Field(default=None, max_length=20)
-    erp_cod_aux: str | None = Field(default=None, max_length=30)
+    erp_cod_bodega: str | None = Field(default=None, max_length=10, pattern=SIN_ESPACIOS)
+    erp_cod_vendedor: str | None = Field(default=None, max_length=4, pattern=SIN_ESPACIOS)
+    erp_cod_aux: str | None = Field(default=None, max_length=10, pattern=SIN_ESPACIOS)
 
 
 class SucursalOut(BaseModel):

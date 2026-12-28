@@ -9,9 +9,10 @@ Trabajo fuera del alcance del MVP actual, para versiones siguientes. Nada de est
    folio y timbre, montos con decimales cuando la cantidad es mayor a 1, legibilidad del timbre PDF417 en el PDF y
    recepción del email. Hoy todo está probado contra servidores simulados; sin esta validación el POS no debería usarse
    en un evento real.
-2. **Clave de idempotencia en Softland:** enviar un identificador único por venta (p. ej. sucursal + número de venta)
-   para que la API rechace duplicados. Sin ella, reintentar un envío cuya respuesta se perdió puede duplicar la venta en
-   el ERP. Requiere un cambio en la API propia de Softland.
+2. **Definir cómo llega el laptop del evento a API-Bridges-Write y probar contra la base PRUEBA.** El laptop cambia de
+   IP en cada evento (router móvil) y el servicio escucha solo en `127.0.0.1:8010` del servidor `192.168.100.85`.
+   Mientras no se defina, el paso Softland queda simulado y no registra nada. El contrato ya está implementado y
+   validado con un servidor simulado; el folio repetido no duplica (el servicio responde 409).
 3. **Respaldo programado y copia fuera del PC servidor:** hoy el respaldo es manual (`python -m app respaldo`). Si el PC
    del evento falla, se pierden las ventas y su historial. Programar un respaldo periódico y copiarlo a otro equipo o a la
    nube.

@@ -88,7 +88,32 @@ al repositorio.** Sin URLs, el sistema funciona en **modo simulado** (folio 9000
 - Neto e IVA: `neto = round(total / 1,19)`, `IVA = total − neto`; el neto se reparte por línea para que cuadre.
 - El folio se guarda apenas se obtiene; si falla la generación de la boleta se reintenta con el mismo folio.
 - `GET /api/v1/estado/conexiones`: semáforo de internet, Blueline y Softland (verificación TCP en caché,
-  no consume las APIs).
+  no consume las APIs; para Softland se usa `GET /api/v1/write/health`, que no pide token ni abre SQL).
+
+### Softland (API-Bridges-Write)
+
+El registro en Softland lo hace el servicio **API-Bridges-Write** (contrato del PR #22 de `axes/API-Bridges`), que
+recibe boletas simples ya emitidas en Blueline:
+
+- `POST {POS_SOFTLAND_WRITE_URL}/api/v1/write/{POS_SOFTLAND_BASE}/boletas-simples` con `Authorization: Bearer abw_…`.
+  `POS_SOFTLAND_BASE` es `prueba` (por defecto) o `devir`, y debe coincidir con la base del token.
+- Cuerpo: `folio`, `fecha` (AAAA-MM-DD, la de emisión de la boleta), `cod_bodega`, `cod_aux`, `cod_vendedor`,
+  `oc_numero` (correlativo de la venta en el POS, como texto), `email_cliente`, `neto_afecto`, `iva`, `total`,
+  `sub_total` y `productos` (`cod_prod`, `cantidad`, `precio_unitario` neto con hasta 4 decimales, `descripcion`).
+  No lleva `usuario`: el servicio lo toma del token. El armado está en `services/documentos.payload_softland`.
+- Antes de enviar, el POS valida el cuerpo con las mismas reglas del servicio (`integraciones/softland.validar`):
+  largos, espacios, fecha de hasta 60 días, 1 a 40 líneas y cuadratura. Un error ahí no se reintenta.
+- Respuestas: **201** guarda `nro_int` (correlativo interno de Softland) junto al folio. **409** (el folio ya existe)
+  no se cuenta como registro nuevo: el paso queda en **Revisar en Softland** y no se reintenta. **503**
+  (`SOFTLAND_OCUPADO`, `SOFTLAND_NO_DISPONIBLE`, `ESCRITURA_DESHABILITADA`), sin conexión o sin respuesta: la cola
+  reintenta con el mismo cuerpo. **401, 403, 413 y 422**: el paso queda en error sin reintento automático hasta que
+  se corrija el dato o la configuración y el administrador lo reintente.
+- El token y el email del cliente no se escriben en logs ni en los mensajes de error.
+- **Acceso pendiente:** el POS corre en un laptop que en cada evento tiene otra IP (router móvil), y el servicio escucha
+  solo en `127.0.0.1:8010` del servidor `192.168.100.85`. Todavía no está definido cómo llegará el laptop al servicio,
+  por eso `POS_SOFTLAND_WRITE_URL` queda vacía por defecto.
+- **Modo simulado** (`POS_SOFTLAND_WRITE_URL` vacía): el paso Softland se marca como completado "(simulado)", pero
+  **no se registra nada en Softland**. Esas boletas no quedan en el ERP.
 
 ## Endpoints principales
 

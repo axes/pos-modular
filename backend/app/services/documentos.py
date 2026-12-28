@@ -164,31 +164,37 @@ def _procesar_siguientes(db: Session, id_venta: int) -> None:
 
 
 def payload_softland(db: Session, venta, doc: DocumentoTributario) -> dict:
+    """Boleta simple para API-Bridges-Write: exactamente los campos y tipos del contrato (ver integraciones/softland).
+
+    - fecha: la misma fecha de emisión de la boleta en Blueline (AAAA-MM-DD, hora de Chile).
+    - oc_numero: el correlativo de la venta en el POS, como texto (el servicio lo guarda como API-{oc_numero}).
+    - precio_unitario: neto por unidad con hasta 4 decimales; las líneas suman el neto de la boleta.
+    - El usuario de Softland no va en el cuerpo: el servicio lo toma del token.
+    """
     s = db.get(Sucursal, venta.id_sucursal)
     neto, iva, lineas = calcular(venta)
-    fecha = a_local(venta.fecha_hora).date()
+    fecha = doc.fecha_emision or a_local(venta.fecha_hora).date()
     return {
         "folio": doc.folio,
-        "fecha": f"{fecha.isoformat()}T00:00:00",
-        "oc_numero": settings.erp_oc_numero,
-        "email_cliente": venta.email_cliente or settings.dte_correo_receptor_defecto,
+        "fecha": fecha.isoformat(),
         "cod_bodega": s.erp_cod_bodega or settings.erp_cod_bodega,
-        "productos": [
-            {
-                "cod_prod": ln.sku,
-                "descripcion": ln.nombre,
-                "cantidad": ln.cantidad,
-                "precio_unitario": montos.redondear(montos.Decimal(ln.neto_linea) / ln.cantidad),
-            }
-            for ln in lineas
-        ],
-        "usuario": settings.erp_usuario,
-        "cod_vendedor": s.erp_cod_vendedor or settings.erp_cod_vendedor,
         "cod_aux": s.erp_cod_aux or settings.erp_cod_aux,
+        "cod_vendedor": s.erp_cod_vendedor or settings.erp_cod_vendedor,
+        "oc_numero": str(venta.id_venta),
+        "email_cliente": venta.email_cliente or settings.dte_correo_receptor_defecto,
         "neto_afecto": neto,
         "iva": iva,
         "total": venta.total,
         "sub_total": neto,
+        "productos": [
+            {
+                "cod_prod": ln.sku,
+                "cantidad": ln.cantidad,
+                "precio_unitario": float(montos.precio_unitario_neto(ln.neto_linea, ln.cantidad)),
+                "descripcion": ln.nombre,
+            }
+            for ln in lineas
+        ],
     }
 
 
@@ -207,19 +213,32 @@ def procesar_erp(db: Session, id_sync: int) -> None:
     try:
         payload = payload_softland(db, venta, venta.documento)
         sync.payload = json.dumps(payload, ensure_ascii=False)
+        softland.validar(payload)
+        sync.base = settings.softland_base
         if softland.simulado():
             sync.simulado = True
-            sync.respuesta = "SIMULADO: sin URL de Softland configurada"
+            sync.respuesta = "SIMULADO: sin URL de API-Bridges-Write; no se registró nada en Softland"
         else:
             with cliente_http() as client:
-                sync.respuesta = softland.enviar(client, payload)
+                reg = softland.enviar(client, payload)
+            sync.nro_int, sync.request_id = reg.nro_int, reg.request_id
+            sync.respuesta = json.dumps({"base": reg.base, "tipo": "B", "folio": reg.folio, "nro_int": reg.nro_int})
         sync.estado = EstadoSync.enviado
         sync.enviado = _ahora()
-        sync.ultimo_error = None
-    except ErrorIntegracion as exc:
+        sync.ultimo_error = sync.codigo_error = None
+        sync.reintentable = True
+    except softland.ErrorSoftland as exc:
         sync.estado = EstadoSync.error
         sync.ultimo_error = str(exc)
-        log.warning("Softland venta %s: %s", sync.id_venta, exc)
+        sync.codigo_error = exc.codigo
+        sync.reintentable = exc.reintentable
+        sync.request_id = exc.request_id or sync.request_id
+        log.warning("Softland venta %s: %s %s", sync.id_venta, exc.codigo, softland.limpiar(str(exc), 500))
+    except ErrorIntegracion as exc:
+        sync.estado = EstadoSync.error
+        sync.ultimo_error = softland.limpiar(str(exc), 500)
+        sync.codigo_error, sync.reintentable = None, True
+        log.warning("Softland venta %s: %s", sync.id_venta, sync.ultimo_error)
     finally:
         sync.intentos += 1
         sync.en_proceso = False
@@ -334,7 +353,20 @@ def estado_integraciones(venta) -> dict:
         }.get(doc.estado, "pendiente")
     boleta = _paso(eb, doc.intentos, doc.ultimo_error, doc.emitido, doc.simulado, folio=doc.folio)
     if sync:
-        sl = _paso(_normal(sync.estado, sync.en_proceso), sync.intentos, sync.ultimo_error, sync.enviado, sync.simulado)
+        est = _normal(sync.estado, sync.en_proceso)
+        if est == "error" and sync.codigo_error in softland.CODIGOS_REVISAR:
+            est = "revisar"  # puede estar en Softland: no se reintenta
+        sl = _paso(
+            est,
+            sync.intentos,
+            sync.ultimo_error,
+            sync.enviado,
+            sync.simulado,
+            nro_int=sync.nro_int,
+            base=sync.base,
+            codigo_error=sync.codigo_error,
+            reintentable=sync.reintentable,
+        )
     else:
         sl = _paso("pendiente" if eb != "no_solicitado" else "no_solicitado")
     if envio:
@@ -366,6 +398,8 @@ def reintentar(db: Session, id_venta: int, paso: str = "todos") -> dict:
         raise ConflictoRegla("Primero debe emitirse la boleta: reintente la boleta o el flujo completo")
     if paso == "email" and not venta.email_cliente:
         raise ConflictoRegla("La venta no tiene email registrado")
+    if paso == "softland" and _revisar(venta.sincronizacion):
+        raise ConflictoRegla("El folio ya existía en Softland: revíselo allá; este paso no se reintenta")
 
     if paso in ("boleta", "todos") and not emitida:
         if doc.estado == EstadoEmision.no_solicitado:
@@ -389,8 +423,15 @@ def reintentar(db: Session, id_venta: int, paso: str = "todos") -> dict:
     return estado_integraciones(ventas.obtener(db, id_venta))
 
 
+def _revisar(sync) -> bool:
+    """La boleta puede estar en Softland (409 o respuesta inesperada): no se vuelve a enviar."""
+    return bool(sync and sync.estado == EstadoSync.error and sync.codigo_error in softland.CODIGOS_REVISAR)
+
+
 def _reintentar_paso(db: Session, modelo, id_venta: int, procesar, pk: str) -> None:
     fila = db.scalar(select(modelo).where(modelo.id_venta == id_venta))
+    if modelo is SincronizacionERP and _revisar(fila):
+        return
     if fila and fila.estado in SYNC_PENDIENTES:
         fila.intentos = 0
         db.commit()
@@ -420,6 +461,7 @@ def procesar_cola(db: Session) -> dict:
     syncs = db.scalars(
         select(SincronizacionERP.id_sincronizacion).where(
             SincronizacionERP.estado.in_((EstadoSync.pendiente, EstadoSync.error)),
+            SincronizacionERP.reintentable.is_(True),
             SincronizacionERP.intentos < settings.cola_max_intentos,
         )
     ).all()
@@ -458,6 +500,8 @@ def pendientes(db: Session) -> dict:
                 "estado": s.estado,
                 "intentos": s.intentos,
                 "ultimo_error": s.ultimo_error,
+                "codigo_error": s.codigo_error,
+                "reintentable": s.reintentable,
             }
             for s in syncs
         ],

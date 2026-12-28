@@ -41,9 +41,9 @@ function FormSucursal({ inicial, copiarDe, sucursales, onCerrar, onOk }) {
           <Campo label="Dirección"><Input value={f.direccion} onChange={set('direccion')} /></Campo>
           <Campo label="Desde"><Input type="date" value={f.fecha_inicio} onChange={set('fecha_inicio')} /></Campo>
           <Campo label="Hasta"><Input type="date" value={f.fecha_fin} onChange={set('fecha_fin')} /></Campo>
-          <Campo label="Softland · bodega" ayuda="Vacío = valor por defecto del servidor"><Input value={f.erp_cod_bodega} onChange={set('erp_cod_bodega')} placeholder="EVE" /></Campo>
-          <Campo label="Softland · vendedor"><Input value={f.erp_cod_vendedor} onChange={set('erp_cod_vendedor')} /></Campo>
-          <Campo label="Softland · auxiliar"><Input value={f.erp_cod_aux} onChange={set('erp_cod_aux')} /></Campo>
+          <Campo label="Softland · bodega" ayuda="Vacío = valor por defecto del servidor"><Input value={f.erp_cod_bodega} onChange={set('erp_cod_bodega')} placeholder="EVE" maxLength={10} /></Campo>
+          <Campo label="Softland · vendedor"><Input value={f.erp_cod_vendedor} onChange={set('erp_cod_vendedor')} placeholder="VEV" maxLength={4} /></Campo>
+          <Campo label="Softland · auxiliar"><Input value={f.erp_cod_aux} onChange={set('erp_cod_aux')} placeholder="AUXTIENDA" maxLength={10} /></Campo>
         </div>
         <label className="flex items-start gap-3 rounded-xl border border-slate-200 p-3">
           <input type="checkbox" className="mt-1 size-5" checked={f.permitir_venta_sin_stock} onChange={set('permitir_venta_sin_stock')} />

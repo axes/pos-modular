@@ -17,6 +17,7 @@ const ESTADOS = {
   pendiente: ['Pendiente', 'text-amber-800 bg-amber-50 border-amber-200', Clock],
   en_proceso: ['Enviando…', 'text-navy-800 bg-navy-50 border-navy-200', CircleDashed],
   error: ['Error', 'text-red-700 bg-red-50 border-red-200', CircleAlert],
+  revisar: ['Revisar en Softland', 'text-orange-800 bg-orange-50 border-orange-200', CircleAlert],
   no_aplica: ['No aplica', 'text-slate-500 bg-slate-50 border-slate-200', MinusCircle],
   no_solicitado: ['Sin generar', 'text-slate-500 bg-slate-50 border-slate-200', MinusCircle],
 }
@@ -56,7 +57,7 @@ export default function PasosIntegracion({ venta, area, onVenta, toast, editarEm
     }
   }
 
-  const pendientes = PASOS.some(([k]) => ['error', 'pendiente'].includes(integ[k].estado))
+  const pendientes = PASOS.some(([k]) => ['error', 'pendiente'].includes(integ[k].estado))  // 'revisar' no se reintenta
   const emitida = integ.boleta.estado === 'ok'
   return (
     <div className="space-y-2" aria-label="Estado de las integraciones">
@@ -84,6 +85,10 @@ export default function PasosIntegracion({ venta, area, onVenta, toast, editarEm
               </div>
               <div className="mt-0.5 space-y-0.5 pl-7 text-xs text-slate-600">
                 {k === 'boleta' && p.folio && <div>Folio N° {p.folio}</div>}
+                {k === 'softland' && p.nro_int && <div>N° interno Softland {p.nro_int}{p.base ? ` · base ${p.base}` : ''}</div>}
+                {k === 'softland' && p.estado === 'error' && p.reintentable === false && (
+                  <div className="font-semibold">No se reintenta solo: corrija el dato o la configuración y reintente.</div>
+                )}
                 {k === 'email' && p.destinatario && <div>{p.destinatario}</div>}
                 {p.fecha && p.estado === 'ok' && <div>{fechaHora(p.fecha)}</div>}
                 {p.intentos > 1 && <div>{p.intentos} intentos</div>}

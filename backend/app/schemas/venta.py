@@ -143,13 +143,18 @@ class DocumentoOut(BaseModel):
 
 
 class PasoIntegracionOut(BaseModel):
-    estado: str  # ok | pendiente | en_proceso | error | no_aplica | no_solicitado
+    estado: str  # ok | pendiente | en_proceso | error | revisar (solo Softland) | no_aplica | no_solicitado
     intentos: int
     ultimo_error: str | None
     fecha: FechaHora | None
     simulado: bool
     folio: int | None = None
     destinatario: str | None = None
+    # Softland (API-Bridges-Write)
+    nro_int: int | None = None
+    base: str | None = None
+    codigo_error: str | None = None
+    reintentable: bool | None = None
 
 
 class IntegracionesOut(BaseModel):

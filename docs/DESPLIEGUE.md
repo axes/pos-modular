@@ -124,7 +124,7 @@ Después del pago, al generar la boleta se ejecutan tres pasos, cada uno con su 
 | Paso | Qué hace | Depende de |
 |---|---|---|
 | Boleta (Blueline) | Pide folio y timbre (TED). El folio se guarda apenas se obtiene. | — |
-| Softland | Envía la venta con el folio a la API del ERP. | Boleta emitida |
+| Softland | Registra la boleta con su folio mediante API-Bridges-Write (base `prueba` o `devir`). | Boleta emitida |
 | Email | Envía la boleta en PDF al email del cliente (solo si se registró uno). | Boleta emitida |
 
 - Si un paso falla, los demás siguen y el paso queda en la cola, que lo reintenta automáticamente.
@@ -133,8 +133,16 @@ Después del pago, al generar la boleta se ejecutan tres pasos, cada uno con su 
 - El email del cliente se puede agregar o corregir después; al hacerlo se reenvía la boleta.
 - La impresión térmica se simula con el **PDF de 80 mm** de la boleta (botón *Imprimir boleta*).
 - Si el servidor se detiene a mitad de un envío, al iniciar se libera ese paso para reintentarlo.
-- Softland no recibe una clave de idempotencia: si una respuesta se pierde después de que el ERP registró la venta,
-  reintentar podría duplicarla. Revisar en Softland antes de reintentar un envío con error de tiempo de espera.
+- Softland no duplica boletas: API-Bridges-Write rechaza con 409 un folio tipo B que ya existe. Ese caso queda como
+  **Revisar en Softland** (sin reintento), porque suele ser un intento anterior que sí quedó registrado aunque su
+  respuesta se perdió. Los errores de datos o de configuración (401, 403, 422) tampoco se reintentan solos.
+- **Acceso a API-Bridges-Write pendiente de definir.** El POS corre en un laptop que en cada evento tiene una IP
+  distinta (router móvil). El servicio escucha solo en `127.0.0.1:8010` del servidor `192.168.100.85`, así que esa
+  dirección no sirve desde el laptop. Mientras no se defina la forma de acceso, `POS_SOFTLAND_WRITE_URL` queda vacía.
+- Con `POS_SOFTLAND_WRITE_URL` vacía el paso Softland funciona en **modo simulado**: aparece como completado
+  "(simulado)", pero **no se registra nada en Softland**.
+- `POS_SOFTLAND_BASE=prueba` es el valor por defecto. Cambiar a `devir` solo con un token de DEVIR y después de revisar
+  una boleta registrada en PRUEBA.
 
 ### Anular una venta
 
